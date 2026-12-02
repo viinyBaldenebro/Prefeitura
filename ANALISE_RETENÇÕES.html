@@ -167,6 +167,7 @@ details.acc[open] .chev{transform:rotate(90deg)}
 
 <dialog id="dlg"></dialog>
 <dialog id="dlg-forn" class="largo"></dialog>
+<dialog id="dlg-ac"></dialog>
 <input type="file" id="arq" accept=".xls,.xlsx,.xlsm" hidden>
 <div id="toast" hidden></div>
 <div id="rel-print"></div>
@@ -188,7 +189,8 @@ const CAB={
   [ABA.hist]:['Quando','Por','Acao','Detalhe','Itens','Valor']
 };
 /* telas do painel: para criar uma nova, acrescente aqui e em renderTela() */
-const TELAS=[{id:'inss',nome:'INSS',icone:'▤',fonte:'consulta SemAprop_INSS_EFD_Reinf do SMARapd'}];
+const TELAS=[{id:'inss',nome:'INSS',icone:'▤',fonte:'consulta SemAprop_INSS_EFD_Reinf do SMARapd'},
+  {id:'acessos',nome:'Acessos',icone:'🔑',admin:true}];
 
 /* ============ UTILITÁRIOS ============ */
 const $=s=>document.querySelector(s);
@@ -342,7 +344,8 @@ function resolverAcesso(){
   if(!p||!p.ativo){ACESSO={telas:[],perfil:'',pode:false,nome:p?p.nome:''};return}
   const todas=/todas|\*/.test(semAcento(p.telas));
   const ids=semAcento(p.telas).split(/[;,\s]+/).filter(Boolean);
-  const telas=TELAS.filter(t=>p.perfil==='admin'||todas||ids.includes(t.id));
+  const adm=p.perfil==='admin';
+  const telas=TELAS.filter(t=>t.admin?adm:(adm||todas||ids.includes(t.id)));
   ACESSO={telas,perfil:p.perfil,pode:p.perfil==='admin'||p.perfil==='editor',nome:p.nome};
 }
 
@@ -522,11 +525,13 @@ function renderTela(){
   $('#rodape-fonte').textContent=t&&t.fonte?' · Base de dados: '+t.fonte:'';
   $('#rodape-data').textContent='Emitido em '+fdata(hojeReal());
   $('#btn-imp-h').hidden=!(ACESSO.pode&&UI.tela==='inss');
+  $('#rodape-fonte').textContent=t&&t.fonte?' · Base de dados: '+t.fonte:'';
   const c=$('#conteudo');
   if(!ACESSO.telas.length){
     c.innerHTML=`<div class="aviso at"><b>Acesso não liberado</b><div class="mt-1">O e-mail <b>${esc(SESSAO.u)}</b> não está habilitado para nenhuma tela deste painel. Peça ao administrador para incluir (ou ativar) o seu e-mail na aba <b>${ABA.perm}</b> da planilha de controle.</div></div>`;return;
   }
   if(UI.tela==='inss')renderInss();
+  else if(UI.tela==='acessos')renderAcessos();
 }
 
 /* ---- KPIs ---- */
@@ -824,6 +829,89 @@ function ligarInss(){
   const bj=$('#b-just');if(bj)bj.onclick=justificar;const bd=$('#b-desf');if(bd)bd.onclick=desfazer;
 }
 
+/* ============ TELA: ACESSOS (somente administradores) ============ */
+const PERFIS={admin:{n:'Administrador',d:'Vê todas as telas, importa, justifica e gerencia acessos.'},editor:{n:'Editor',d:'Vê as telas marcadas, importa dados e justifica alertas.'},leitor:{n:'Leitor',d:'Vê as telas marcadas, somente consulta.'}};
+const telasComuns=()=>TELAS.filter(t=>!t.admin);
+const ehEmail=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+function telasTexto(p){
+  if(p.perfil==='admin')return 'Todas (administrador)';
+  if(/todas|\*/.test(semAcento(p.telas)))return 'Todas';
+  const ids=semAcento(p.telas).split(/[;,\s]+/).filter(Boolean);
+  const n=telasComuns().filter(t=>ids.includes(t.id)).map(t=>t.nome);
+  return n.length?n.join(', '):'Nenhuma';
+}
+function renderAcessos(){
+  const ps=[...D.perm].sort((a,b)=>(b.ativo-a.ativo)||(a.nome||a.email).localeCompare(b.nome||b.email,'pt-BR'));
+  const T=`<table class="ol"><thead><tr><th>Pessoa</th><th>Perfil</th><th>Telas liberadas</th><th>Situação</th><th style="width:150px"></th></tr></thead><tbody>${ps.map(p=>`<tr><td><b>${esc(p.nome||'(sem nome)')}</b><div class="text-xs text-suave">${esc(p.email)}${p.email===SESSAO.u?' · <b>você</b>':''}</div></td><td>${esc((PERFIS[p.perfil]||{n:p.perfil}).n)}</td><td>${esc(telasTexto(p))}</td><td><span class="chip ${p.ativo?'ok':'cz'}">${p.ativo?'Ativo':'Inativo'}</span></td><td><button class="btn sec sm" data-ac-ed="${esc(p.email)}">Editar</button> <button class="btn sec sm" data-ac-tg="${esc(p.email)}">${p.ativo?'Desativar':'Ativar'}</button></td></tr>`).join('')||'<tr><td colspan="5" class="text-center text-suave">Nenhum usuário cadastrado.</td></tr>'}</tbody></table>`;
+  const C=ps.map(p=>`<div class="card"><div class="flex justify-between gap-2"><b>${esc(p.nome||'(sem nome)')}</b><span class="chip ${p.ativo?'ok':'cz'}">${p.ativo?'Ativo':'Inativo'}</span></div><div class="text-xs text-suave">${esc(p.email)}</div><div class="text-sm mt-1">${esc((PERFIS[p.perfil]||{n:p.perfil}).n)} · ${esc(telasTexto(p))}</div><div class="mt-2 flex gap-2"><button class="btn sec sm" data-ac-ed="${esc(p.email)}">Editar</button><button class="btn sec sm" data-ac-tg="${esc(p.email)}">${p.ativo?'Desativar':'Ativar'}</button></div></div>`).join('');
+  $('#conteudo').innerHTML=`<div class="flex flex-wrap items-center gap-2 mb-3"><h2 style="font-size:18px;color:var(--azul-esc)">Acessos</h2><div class="flex-1"></div><button class="btn" id="ac-novo">+ Adicionar pessoa</button></div>
+  <div class="aviso mb-4 sm"><b>Controle de acesso do painel.</b> Cada pessoa entra com o e-mail Google e só vê as telas liberadas aqui. Lembre-se de também <b>compartilhar a planilha</b> com o e-mail (como Editor) e, se a tela de consentimento estiver em modo teste, incluí-lo em "Usuários de teste" no Google Cloud.</div>
+  ${dual(T,C)}`;
+  const c=$('#conteudo');
+  $('#ac-novo').onclick=()=>editarAcesso(null);
+  c.querySelectorAll('[data-ac-ed]').forEach(b=>b.onclick=()=>editarAcesso(b.dataset.acEd));
+  c.querySelectorAll('[data-ac-tg]').forEach(b=>b.onclick=()=>alternarAcesso(b.dataset.acTg));
+}
+function ultimoAdmin(email,novo){
+  /* true se a alteração deixaria o painel sem nenhum administrador ativo */
+  const out=D.perm.filter(p=>p.email!==email&&p.perfil==='admin'&&p.ativo);
+  return out.length===0&&!(novo&&novo.perfil==='admin'&&novo.ativo);
+}
+async function salvarPerm(linhas,acao,detalhe){
+  const L=linhas.map(p=>[p.email,p.nome,p.telas,p.perfil,p.ativo?'SIM':'NAO']);
+  await hist(acao,detalhe,1,'');
+  await garantirGrade(ABA.perm,L.length+50,5);
+  if(L.length)await SHEETS('/values/'+rng(ABA.perm,'A2:E'+(L.length+1))+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:L})});
+  await SHEETS('/values/'+rng(ABA.perm,'A'+(L.length+2)+':E')+':clear',{method:'POST',body:'{}'});
+  D.perm=linhas;resolverAcesso();montarMenu();
+}
+async function alternarAcesso(email){
+  const p=D.perm.find(x=>x.email===email);if(!p)return;
+  const novo={...p,ativo:!p.ativo};
+  if(p.ativo&&ultimoAdmin(email,novo)){toast('Não é possível desativar o último administrador ativo.',5000);return}
+  if(p.ativo&&email===SESSAO.u){const ok=await modal({titulo:'Desativar o seu próprio acesso?',texto:'Você perderá o acesso ao painel na próxima vez que carregar os dados.',ok:'Desativar',perigo:true});if(!ok)return}
+  try{await salvarPerm(D.perm.map(x=>x.email===email?novo:x),novo.ativo?'Ativou acesso':'Desativou acesso',email);toast(novo.ativo?'Acesso ativado.':'Acesso desativado.');if(!ACESSO.telas.length||!ACESSO.telas.some(t=>t.id==='acessos')){UI.tela=ACESSO.telas[0]?ACESSO.telas[0].id:null;renderTela()}else renderAcessos()}
+  catch(e){toast('Erro ao gravar: '+(e.message||e),7000)}
+}
+function editarAcesso(email){
+  const ex=email?D.perm.find(x=>x.email===email):null,d=$('#dlg-ac');
+  const ids=ex?semAcento(ex.telas).split(/[;,\s]+/).filter(Boolean):[],todas=ex?/todas|\*/.test(semAcento(ex.telas)):false;
+  const perfil=ex?ex.perfil:'leitor';
+  d.innerHTML=`<form method="dialog" class="p-5"><h2 style="font-size:17px;color:var(--azul-esc)">${ex?'Editar acesso':'Adicionar pessoa'}</h2>
+    <div class="mt-3"><label class="lb" for="ac-email">E-mail (conta Google)</label><input id="ac-email" type="email" class="w-full" value="${esc(ex?ex.email:'')}" ${ex?'readonly':''} placeholder="nome@exemplo.com"></div>
+    <div class="mt-3"><label class="lb" for="ac-nome">Nome</label><input id="ac-nome" class="w-full" value="${esc(ex?ex.nome:'')}"></div>
+    <div class="mt-3"><div class="lb">Perfil</div>${Object.entries(PERFIS).map(([k,v])=>`<label class="flex gap-2 items-start py-1 cursor-pointer"><input type="radio" name="ac-perfil" value="${k}" ${k===perfil?'checked':''}><span><b>${v.n}</b><br><small class="text-suave">${v.d}</small></span></label>`).join('')}</div>
+    <div class="mt-3" id="ac-telas"><div class="lb">Telas liberadas</div>
+      <label class="flex gap-2 items-center py-1 cursor-pointer"><input type="checkbox" id="ac-todas" ${todas?'checked':''}><b>Todas as telas</b> <small class="text-suave">(inclusive as criadas futuramente)</small></label>
+      ${telasComuns().map(t=>`<label class="flex gap-2 items-center py-1 pl-6 cursor-pointer"><input type="checkbox" class="ac-t" value="${t.id}" ${todas||ids.includes(t.id)?'checked':''}>${esc(t.nome)}</label>`).join('')}</div>
+    <div id="ac-err" class="text-sm mt-2" style="color:var(--alerta)"></div>
+    <div class="flex gap-2 justify-end mt-5 flex-wrap"><button type="button" class="btn sec" id="ac-no">Cancelar</button><button type="button" class="btn" id="ac-ok">Salvar</button></div></form>`;
+  const sync=()=>{const adm=d.querySelector('input[name=ac-perfil]:checked').value==='admin';$('#ac-telas').style.opacity=adm?.45:1;d.querySelectorAll('#ac-telas input').forEach(i=>i.disabled=adm)};
+  d.querySelectorAll('input[name=ac-perfil]').forEach(r=>r.onchange=sync);
+  $('#ac-todas').onchange=e=>d.querySelectorAll('.ac-t').forEach(i=>i.checked=e.target.checked);
+  d.querySelectorAll('.ac-t').forEach(i=>i.onchange=()=>{$('#ac-todas').checked=[...d.querySelectorAll('.ac-t')].every(x=>x.checked)});
+  sync();
+  d.querySelectorAll('input').forEach(i=>i.addEventListener('input',()=>{$('#ac-err').textContent=''}));
+  $('#ac-no').onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};
+  $('#ac-ok').onclick=async()=>{
+    const em=$('#ac-email').value.trim().toLowerCase(),nome=$('#ac-nome').value.trim(),pf=d.querySelector('input[name=ac-perfil]:checked').value;
+    const err=m=>{$('#ac-err').textContent=m};
+    if(!ehEmail(em))return err('Informe um e-mail válido.');
+    if(!ex&&D.perm.some(p=>p.email===em))return err('Este e-mail já está cadastrado. Use "Editar" na lista.');
+    const sel=[...d.querySelectorAll('.ac-t:checked')].map(i=>i.value);
+    const todasM=$('#ac-todas').checked||(sel.length===telasComuns().length&&sel.length>0);
+    if(pf!=='admin'&&!todasM&&!sel.length)return err('Marque ao menos uma tela (ou use o perfil Administrador).');
+    const novo={email:em,nome:nome||em,perfil:pf,telas:pf==='admin'||todasM?'todas':sel.join(';'),ativo:ex?ex.ativo:true};
+    if(ex&&ultimoAdmin(em,novo))return err('Não é possível remover o perfil do último administrador ativo.');
+    const lista=ex?D.perm.map(p=>p.email===em?novo:p):[...D.perm,novo];
+    $('#ac-ok').disabled=true;
+    try{await salvarPerm(lista,ex?'Alterou acesso':'Adicionou acesso',em+' | '+pf+' | '+novo.telas);d.close();toast(ex?'Acesso atualizado.':'Pessoa adicionada.');
+      if(!ACESSO.telas.some(t=>t.id==='acessos')){UI.tela=ACESSO.telas[0]?ACESSO.telas[0].id:null;renderTela()}else renderAcessos()}
+    catch(e){$('#ac-ok').disabled=false;err('Erro ao gravar: '+(e.message||e))}
+  };
+  d.showModal();(ex?$('#ac-nome'):$('#ac-email')).focus();
+}
+
 /* ============ JUSTIFICAR / DESFAZER ============ */
 async function registrar(acao,itens,motivo){
   const q=agoraISO();
@@ -872,15 +960,28 @@ function lerArquivo(buf){
   return out;
 }
 const linhaDados=(r,em,por)=>[r.chave,r.cod,r.forn,r.doc,r.tipo,r.ug,r.emp,r.vin,r.liq,r.dliq,r.mesS,r.anoS,r.tdoc,r.ndoc,r.serie,r.demi,r.vdoc,r.base,r.inss,r.tserv,em,por];
+/* garante que a grade da aba comporta linhas x colunas (abas novas nascem com 1000x26 e dão "exceeds grid limits") */
+async function garantirGrade(aba,linhas,colunas){
+  const meta=await SHEETS('?fields=sheets.properties(sheetId,title,gridProperties)');
+  const p=(meta.sheets||[]).map(x=>x.properties).find(x=>x.title===aba);
+  if(!p)throw{message:'Aba "'+aba+'" não encontrada na planilha.'};
+  const g=p.gridProperties||{},rq=[];
+  if((g.rowCount||0)<linhas)rq.push({appendDimension:{sheetId:p.sheetId,dimension:'ROWS',length:linhas-(g.rowCount||0)}});
+  if((g.columnCount||0)<colunas)rq.push({appendDimension:{sheetId:p.sheetId,dimension:'COLUMNS',length:colunas-(g.columnCount||0)}});
+  if(rq.length)await SHEETS(':batchUpdate',{method:'POST',body:JSON.stringify({requests:rq})});
+}
+function colA1(n){let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
 async function gravarDados(rows,em){
   const L=rows.map(r=>linhaDados(r,r.impEm||em,r.impPor||SESSAO.u));
-  const bloco=2000;
+  const NC=CAB[ABA.dados].length,UC=colA1(NC);
+  await garantirGrade(ABA.dados,L.length+1+100,NC);
+  const bloco=1000;
   for(let i=0;i<L.length;i+=bloco){
     const a=i+2,fatia=L.slice(i,i+bloco);
-    await SHEETS('/values/'+rng(ABA.dados,'A'+a+':V'+(a+fatia.length-1))+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:fatia})});
+    await SHEETS('/values/'+rng(ABA.dados,'A'+a+':'+UC+(a+fatia.length-1))+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:fatia})});
   }
-  /* só depois de gravar, limpa as linhas que sobraram */
-  await SHEETS('/values/'+rng(ABA.dados,'A'+(L.length+2)+':V')+':clear',{method:'POST',body:'{}'});
+  /* só depois de gravar, limpa as linhas que sobraram (inclui colunas extras antigas) */
+  await SHEETS('/values/'+rng(ABA.dados,'A'+(L.length+2)+':'+UC)+':clear',{method:'POST',body:'{}'});
 }
 async function importar(file){
   let novas;
@@ -908,6 +1009,7 @@ async function importar(file){
     await hist('Importou planilha',file.name+' | modo '+modo+' | competências '+comps.join(',')+' | novos '+nNovas+' | atualizados '+nAtu+(removidas?' | removidos '+removidas:''),novas.length,r2(sum(novas,r=>r.inss)));
     await gravarDados(final,em);
     const cfg={ultima_importacao:em,arquivo:file.name,importado_por:SESSAO.u,linhas_arquivo:novas.length,total_linhas:final.length};
+    await garantirGrade(ABA.cfg,20,2);
     await SHEETS('/values/'+rng(ABA.cfg,'A2:B'+(1+Object.keys(cfg).length))+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:Object.entries(cfg)})});
     await carregar(true);toast('Importação concluída: '+novas.length+' lançamentos.');
   }catch(e){mostrarErro(e,'Falha ao gravar na planilha')}
