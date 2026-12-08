@@ -772,6 +772,11 @@ body.side-collapsed .side-toggle .ic{ transform:rotate(180deg); }
 .done-opts label.off{ opacity:.5; cursor:not-allowed; }
 .done-act{ display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
 
+.inat-tg{ display:inline-flex; align-items:center; gap:6px; margin-left:12px; font-size:12.5px; color:var(--ink-soft); cursor:pointer; }
+.inat-bar{ margin-top:10px; padding:10px 14px; border:1.5px solid #F3C0BB; background:#FDECEA; color:var(--alert); border-radius:10px; font-size:13px; }
+.inat-bar small{ display:block; color:var(--ink-soft); margin-top:2px; }
+.ch-inat{ margin-top:4px; } .ch-inat .link-btn{ font-size:12px; }
+
 #login h1{ margin:0 0 6px; font-size:20px; } #login p{ margin:0 0 16px; color:var(--ink-soft); font-size:14px; line-height:1.45; }
 #login .btn-google{ width:100%; padding:11px 14px; font-size:15px; font-weight:600; border-radius:9px; border:0; background:var(--hdr); color:#fff; cursor:pointer; }
 #login .btn-google:disabled{ opacity:.55; cursor:wait; }
@@ -1283,6 +1288,8 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
   function ofxDate(s) { const m = /(\d{4})(\d{2})(\d{2})/.exec(s || ''); return m ? m[1] + '-' + m[2] + '-' + m[3] : null; }
   function parseOfx(text) {
     const out = { bankId: tag(text, 'BANKID'), acctId: tag(text, 'ACCTID'), org: tag(text, 'ORG'), ini: ofxDate(tag(text, 'DTSTART')), fim: ofxDate(tag(text, 'DTEND')), items: [], warns: [] };
+    const lb = /<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>|$)/i.exec(text);   // saldo final da conta corrente
+    if (lb) { const bv = parseFloat(String(tag(lb[1], 'BALAMT') || '').replace(',', '.')); if (isFinite(bv)) { out.bal = r2(bv); out.balDt = ofxDate(tag(lb[1], 'DTASOF')); } }
     const re = /<STMTTRN>([\s\S]*?)(?:<\/STMTTRN>|(?=<STMTTRN>)|<\/BANKTRANLIST>)/gi; let m, i = 0;
     while ((m = re.exec(text))) {
       const b = m[1]; const amt = parseFloat(tag(b, 'TRNAMT').replace(',', '.')); const d = ofxDate(tag(b, 'DTPOSTED'));
@@ -2049,7 +2056,10 @@ function buscaMatch(u) {
   const n = normTxt(q);
   return n.split(' ').every(function (w) { return u.search.indexOf(w) >= 0; });
 }
+function inativa(key, mes) { const st = (STORE.cbc_status || {})[key]; return !!st && st.ativo === false && (!st.desde || (mes || REF) >= st.desde); }
+let SHOWINAT = false;
 function staticPass(u, skip) {
+  if (!SHOWINAT && inativa(u.key, REF)) return false;
   if (skip !== 'banco' && F.banco.size && !F.banco.has(u.banco)) return false;
   if (skip !== 'ag' && F.ag.size && !F.ag.has(agN(u.agencia))) return false;
   if (skip !== 'pref' && F.pref.size && !F.pref.has(u.pref)) return false;
@@ -2185,15 +2195,15 @@ function showMsg(kind, html) {
 function renderHeader() {
   const n = MK.length;
   $('#hPos').textContent = REF ? 'Mês de referência: ' + mLong(REF) : 'Nenhum mês carregado';
-  $('#hFile').textContent = n ? fmtInt(Object.keys(UN[REF]).length) + ' contas · ' + n + (n === 1 ? ' mês carregado' : ' meses carregados') + (n > 1 ? ' (' + mLabel(MK[0]) + ' a ' + mLabel(MK[n - 1]) + ')' : '') : '';
+  $('#hFile').textContent = n ? fmtInt(Object.keys(UN[REF]).filter(function (k) { return SHOWINAT || !inativa(k, REF); }).length) + ' contas · ' + n + (n === 1 ? ' mês carregado' : ' meses carregados') + (n > 1 ? ' (' + mLabel(MK[0]) + ' a ' + mLabel(MK[n - 1]) + ')' : '') : '';
   const saved = lsGet('cbc_meses');
   const savedR = lsGet('cbc_rend');
   $('#btnRevert').hidden = true;
   $('#footerText').textContent = 'Prefeitura da Estância Turística de Olímpia · Conciliação Bancária · Emitido em ' + new Date().toLocaleDateString('pt-BR') + ' · Fonte: mapas de conciliação bancária do sistema contábil (SMARapd). Valores em reais, saldos no último dia do mês. Os dados importados ficam gravados na planilha Google do painel e são lidos dela a cada abertura; “Salvar relatório” baixa uma cópia de segurança.';
 }
 function renderMeta() {
-  const tot = Object.keys(UN[REF] || {}).length; const n = activeCount();
-  $('#fchips').innerHTML = '<span class="count">' + fmtInt(VIEW.length) + ' de ' + fmtInt(tot) + ' contas' + (n ? ' · ' + n + (n === 1 ? ' filtro ativo' : ' filtros ativos') : '') + '</span>' + chipsHtml();
+  const nIn = Object.keys(UN[REF] || {}).filter(function (k) { return inativa(k, REF); }).length; const tot = Object.keys(UN[REF] || {}).length - (SHOWINAT ? 0 : nIn); const n = activeCount();
+  $('#fchips').innerHTML = '<span class="count">' + fmtInt(VIEW.length) + ' de ' + fmtInt(tot) + ' contas' + (n ? ' · ' + n + (n === 1 ? ' filtro ativo' : ' filtros ativos') : '') + '</span>' + (nIn ? '<label class="inat-tg"><input type="checkbox" id="showInat"' + (SHOWINAT ? ' checked' : '') + '> Mostrar contas inativas (' + nIn + ')</label>' : '') + chipsHtml();
   updateMsButtons();
 }
 
@@ -2286,7 +2296,7 @@ function renderContas() {
     const dSb = pu ? deltaHtml(r2(u.sb - pu.sb), '') : '';
     const nm = (u.contab || '').replace(/^[\d.]+\s*-\s*/, '');
     h += '<tr class="row-link" data-open="' + esc(u.key) + '" title="Analisar esta conta mês a mês">' +
-      '<td class="text-col wrap2" style="min-width:230px"' + (u.grp ? ' data-tt="' + esc(u.grp.note) + '"' : '') + '><b>' + esc(u.label) + '</b><small data-tt="' + esc(u.contab) + '">' + esc(nm) + '</small></td>' +
+      '<td class="text-col wrap2" style="min-width:230px"' + (u.grp ? ' data-tt="' + esc(u.grp.note) + '"' : '') + '><b>' + esc(u.label) + '</b>' + (inativa(u.key, REF) ? ' <span class="cpill no">INATIVA</span>' : '') + '<small data-tt="' + esc(u.contab) + '">' + esc(nm) + '</small></td>' +
       '<td class="text-col" style="min-width:150px"><span style="font-weight:600">' + esc(u.banco) + ' · Ag. ' + esc(u.agencia) + '</span><small>Conta ' + contaHtml(u).replace('<small>', '<br>').replace('</small>', '') + '</small></td>' +
       '<td class="sc-col' + (u.sc < -0.004 ? ' neg' : '') + '">' + fmtBRL(u.sc) + '</td>' +
       TYPES.map(function (t) { return pcell(u, t); }).join('') +
@@ -2418,7 +2428,7 @@ function stackedChart(months, series) {
 /* =====================================================================
    ABA ANÁLISE DA CONTA
    ===================================================================== */
-function unitLabel(u) { return u.label + ' · ' + (u.contab || '').replace(/^[\d.]+\s*-\s*/, '') + ' · ' + u.banco + ' ' + u.contas[u.contas.length - 1]; }
+function unitLabel(u) { return u.label + ' · ' + (u.contab || '').replace(/^[\d.]+\s*-\s*/, '') + ' · ' + u.banco + ' ' + u.contas[u.contas.length - 1] + (inativa(u.key) ? ' · INATIVA' : ''); }
 function navList() { const l = VIEW.slice().sort(codeCmp).map(function (u) { return u.key; }); return l.length ? l : UK; }
 function monthOpts(list, sel) { return list.map(function (m) { return '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + mLong(m) + '</option>'; }).join(''); }
 function trackRow(tr, endIso, showFirst) {
@@ -2470,10 +2480,10 @@ function renderConta() {
   let h = '<div class="card"><div class="picker">' +
     '<label class="fb-field"><span class="fb-cap">Conta (digite o código ou escolha na lista)</span><input type="search" id="selQ" list="unitList" value="' + esc(unitLabel(info)) + '" autocomplete="off"></label>' +
     '<datalist id="unitList">' + UK.map(function (k) { return '<option value="' + esc(unitLabel(unitInfo(k))) + '"></option>'; }).join('') + '</datalist>' +
-    '<span><button type="button" class="btn small" data-nav="-1">◀ Anterior</button> <button type="button" class="btn small" data-nav="1">Próxima ▶</button></span>' +
+    '<span><button type="button" class="btn small" data-nav="-1">◀ Anterior</button> <button type="button" class="btn small" data-nav="1">Próxima ▶</button></span>' + inatBtnHtml(SEL) +
     '<label class="fb-field"><span class="fb-cap">Comparar o mês</span><select id="cmpFrom"><option value="">— nenhum —</option>' + monthOpts(present.filter(function (m) { return m !== b; }), a) + '</select></label>' +
     '<label class="fb-field"><span class="fb-cap">com o mês</span><select id="cmpTo">' + monthOpts(present, b) + '</select></label></div>' +
-    '<p class="mini-note">As setas percorrem as contas que passam pelos filtros acima. ' + (present.length < MK.length ? 'Esta conta consta em ' + present.length + ' de ' + MK.length + ' meses carregados.' : '') + '</p></div>';
+    '<p class="mini-note">As setas percorrem as contas que passam pelos filtros acima. ' + (present.length < MK.length ? 'Esta conta consta em ' + present.length + ' de ' + MK.length + ' meses carregados.' : '') + '</p>' + inatBannerHtml(SEL) + '</div>';
 
   // cabeçalho da conta
   const flagsU = uB ? flagHtml(uB) : '';
@@ -2683,7 +2693,7 @@ function updateBadge() {
 function renderComo() {
   const last = REF ? MD[REF] : null;
   const wr = REF ? (MD[REF].warns || []) : [];
-  const nDiv = REF ? Object.keys(UN[REF]).filter(function (k) { return UN[REF][k].sit.has('diverg'); }).length : 0;
+  const nDiv = REF ? Object.keys(UN[REF]).filter(function (k) { return UN[REF][k].sit.has('diverg') && (SHOWINAT || !inativa(k, REF)); }).length : 0;
   $('#comoBody').innerHTML =
     '<ul class="notes-list">' +
     '<li><b>De onde vêm os números.</b> Cada PDF é um “Mapa de Conciliação Bancária” de uma conta. O relatório lê o cabeçalho (banco, agência, número da conta, código reduzido), o saldo contábil, as listas de pendências e o saldo bancário.</li>' +
@@ -3070,6 +3080,23 @@ function remapSession(src, newMov, newOfx) {
   const noauto = (src.noauto || []).map(mapM).filter(function (x) { return x; });
   return { groups: groups, rej: rej, noauto: noauto, kept: kept, dropped: dropped };
 }
+function isCaixa(unitKey, info) { const u = unitKey && unitInfo(unitKey); return !!((u && String(u.banco || '').replace(/\D/g, '') === '104') || (info && /^0*104$/.test(String(info.bankId || '')))); }
+// Guarda o saldo final do OFX da Caixa como "saldo parado na conta corrente" (o extrato impresso da Caixa não mostra esse valor).
+// Só Caixa: nos demais bancos o dinheiro costuma estar todo aplicado. Vale para o mês do saldo e vai para a planilha com os rendimentos.
+function registrarSaldoOfx(unitKey, info, fileName) {
+  if (!unitKey || !info || info.bal == null) return { ok: false, why: 'sem' };
+  if (!isCaixa(unitKey, info)) return { ok: false, why: 'banco' };
+  if (!info.balDt) return { ok: false, why: 'data' };
+  const mes = info.balDt.slice(0, 7);
+  const u = unitInfo(unitKey); const prod = { tipo: 'Conta corrente', nome: 'saldo parado na conta corrente (saldo final do OFX)', ant: 0, aplic: 0, resg: 0, bruto: 0, ir: 0, iof: 0, rend: 0, saldo: r2(info.bal), ofx: true };
+  const rec = { arquivo: fileName || 'OFX', codeName: unitKey, conta: '', contaBase: '', agencia: '', tipo: 'saldo-ofx', mes: mes, dt: info.balDt, produtos: [prod], warns: [] };
+  const old = RD[mes] ? RD[mes].recs : []; const same = old.filter(function (r) { return r.tipo === 'saldo-ofx' && r.codeName === unitKey; });
+  if (same.length === 1 && same[0].produtos[0] && Math.abs(same[0].produtos[0].saldo - prod.saldo) < 0.005 && same[0].dt === rec.dt) return { ok: true, mes: mes, saldo: prod.saldo, igual: true };
+  const keep = old.filter(function (r) { return !(r.tipo === 'saldo-ofx' && r.codeName === unitKey); });
+  RD[mes] = { file: RD[mes] ? RD[mes].file : 'Saldo parado (OFX Caixa)', recs: keep.concat([rec]) };
+  const sv = lsGet('cbc_rend') || { del: [] }; saveRend((sv.del || []).filter(function (x) { return x !== mes; }));
+  return { ok: true, mes: mes, saldo: prod.saldo };
+}
 function concMonthsOf(list) { const c = {}; list.forEach(function (x) { const k = String(x.d).slice(0, 7); c[k] = (c[k] || 0) + 1; }); const ks = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }); return ks[0] || ''; }
 function concMismatch(mov, ofx, info, names) {   // devolve o motivo do bloqueio, ou '' se os dois arquivos combinam
   if (!mov.length || !ofx.length) return '';
@@ -3091,7 +3118,7 @@ async function handleConcFiles(files, force) {
       if (ext === 'ofx' || ext === 'qfx') {
         const r = EN.parseOfx(EN.decodeOfx(await f.arrayBuffer()));
         if (!r.items.length) { warns.push(f.name + ': nenhum lançamento encontrado no OFX.'); continue; }
-        nO = { file: f, items: r.items, name: f.name, info: { acctId: r.acctId, bankId: r.bankId, org: r.org, ini: r.ini, fim: r.fim } }; r.warns.forEach(function (w) { warns.push(w); });
+        nO = { file: f, items: r.items, name: f.name, info: { acctId: r.acctId, bankId: r.bankId, org: r.org, ini: r.ini, fim: r.fim, bal: r.bal, balDt: r.balDt } }; r.warns.forEach(function (w) { warns.push(w); });
       } else {
         const r = await readMovFile(f);
         if (!r.items.length) { warns.push(f.name + ': ' + (r.warns[0] || 'nenhum lançamento encontrado.')); continue; }
@@ -3133,6 +3160,7 @@ async function handleConcFiles(files, force) {
     rm ? { groups: rm.groups, rej: rm.rej, noauto: rm.noauto } : { groups: [], rej: [] });
   if (rm && (rm.kept || rm.dropped)) note += ' <b>' + rm.kept + '</b> conciliação(ões) mantida(s)' + (rm.dropped ? ' e ' + rm.dropped + ' desfeita(s) por não existirem mais no arquivo novo' : '') + '.';
   CS.warns = warns;
+  if (nO && CS.unit) { const rs = registrarSaldoOfx(CS.unit, nO.info, nO.name); if (rs.ok) { note += ' Saldo parado na conta corrente (OFX da Caixa): <b>' + fmtBRL(rs.saldo) + '</b> em ' + mLabel(rs.mes) + (rs.igual ? '' : ', guardado na conferência de saldos') + '.'; refresh(); } else if (rs.why === 'data' || (rs.why === undefined && false)) { } }
   { const pq = concPrereq(CS.unit, CS.month); if (pq.miss.length) { note += ' <b>Atenção:</b> falta importar ' + pq.miss.join(', ') + ' para o motor funcionar 100%.'; CV.prqWarn = true; } else CV.prqWarn = false; }
   const both = !!(CS.mov.length && CS.ofx.length);
   if (!both) CV.step = CS.ofx.length ? 2 : 1; else if (!CV.step || CV.step < 3) CV.step = 3;
@@ -3340,7 +3368,7 @@ function concState(D) {   // pendência no mapa e situação da conciliação
   return { U: U, rest: rest, fecha: fecha, done: !!D && rest === 0 && fecha !== false };
 }
 function concBadgesHtml(D) {
-  const st = concState(D); const pill = function (c, ic, t) { return '<span class="cpill ' + c + '">' + ico(ic) + t + '</span>'; }; let h = '';
+  const st = concState(D); const inat = CS.unit && inativa(CS.unit, CS.month); const pill = function (c, ic, t) { return '<span class="cpill ' + c + '">' + ico(ic) + t + '</span>'; }; let h = inat ? pill('no', 'warn', 'Conta inativa' + ((STORE.cbc_status[CS.unit] || {}).desde ? ' desde ' + mLabel(STORE.cbc_status[CS.unit].desde) : '')) : '';
   if (st.U) { const u = st.U; h += (u.nTot === 0 && isZero(u.dif)) ? pill('ok', 'check', 'Mapa: sem pendência') : pill('no', 'warn', 'Mapa: com pendência · ' + fmtInt(u.nTot) + ' item(ns)' + (isZero(u.dif) ? '' : ' · diferença ' + fmtBRL(u.dif))); }
   else if (CS.unit) h += pill('wn', 'warn', 'Mapa de ' + mLabel(CS.month) + ' não carregado');
   if (D) h += st.done ? pill('ok', 'check', 'Conciliada, sem diferença') + ' <button type="button" class="link-btn" data-cact="openDone">' + ico('save') + ' Salvar mapa…</button>'
@@ -3362,7 +3390,7 @@ function concHeadHtml(cur, D, S) {   // painel de etapas: identificação da con
   const ok = bothFiles(), nS = S && ok ? S.list.length : 0;
   const un = CS.unit && unitInfo(CS.unit) ? unitLabel(unitInfo(CS.unit)) : 'Conta ainda não identificada';
   const btn = function (id, act, side, icon, lab, tip, cls, dis) { return '<button type="button" class="btn small hb2' + (cls ? ' ' + cls : '') + '" id="' + id + '" data-cact="' + act + '"' + (side ? ' data-side="' + side + '"' : '') + ' title="' + tip + '" aria-label="' + tip + '"' + (dis ? ' disabled' : '') + '>' + ico(icon) + '<span>' + lab + '</span>' + (id === 'hSus' ? '<i class="bdg" id="hSusN"' + (nS ? '' : ' hidden') + '>' + (nS || '') + '</i>' : '') + '</button>'; };
-  return '<div class="conc-head no-print"><div class="ch-top"><div class="ch-id"><b>' + esc(un) + '</b><span>' + (CS.month ? esc(mLabel(CS.month)) : 'mês não identificado') + '</span>' + concBadgesHtml(D) + '</div>' +
+  return '<div class="conc-head no-print"><div class="ch-top"><div class="ch-id"><b>' + esc(un) + '</b><span>' + (CS.month ? esc(mLabel(CS.month)) : 'mês não identificado') + '</span>' + concBadgesHtml(D) + (CS.unit ? '<div class="ch-inat">' + (inativa(CS.unit, CS.month) ? '<button type="button" class="link-btn" data-creat="' + esc(CS.unit) + '">Reativar conta</button>' : '<button type="button" class="link-btn" data-cinat="' + esc(CS.unit) + '">Conta encerrada? Inativar…</button>') + '</div>' : '') + '</div>' +
     '<div class="ch-act" role="group" aria-label="Atalhos da conciliação">' +
     '<button type="button" class="btn small hb2 imp" data-cimport title="Importar mapa de conciliação (.zip ou PDFs)" aria-label="Importar mapa">' + ico('upload') + '<span>Importar mapa</span></button>' +
     btn('hOfx', 'pick', 'o', 'bank', 'Trocar OFX', 'Trocar o arquivo OFX do banco (a conciliação já feita é mantida)', CS.ofx.length ? 'ok' : '') +
@@ -3380,7 +3408,7 @@ function concPrereq(u, m) {   // o que já foi importado para esta conta e mês
   return r;
 }
 function prereqHtml() {
-  if (!CS.unit || !CS.month) return '';
+  if (!CS.unit || !CS.month || inativa(CS.unit, CS.month)) return '';
   const p = concPrereq(CS.unit, CS.month); if (!p.miss.length) return '';
   const it = function (ok, t) { return '<li class="' + (ok ? 'ok' : 'no') + '"><span aria-hidden="true">' + (ok ? '✓' : '✗') + '</span> ' + t + (ok ? ' <small>importado</small>' : ' <small>falta importar</small>') + '</li>'; };
   return '<div class="prq no-print" role="alert"><div class="prq-h"><b>Antes de conciliar esta conta</b> · ' + esc(mLabel(CS.month)) + '</div><ul>' + it(p.mapa, 'Mapa da conta') + it(p.rend, 'Rendimento') + it(p.extr, 'Extrato da conta') + '</ul><div class="prq-f">O motor só funciona 100% com os três. Se a conta não tem aplicação, o rendimento pode ficar de fora. <button type="button" class="btn small primary" data-cgo="dados">Ir para Importação de dados</button></div></div>';
@@ -3675,6 +3703,9 @@ document.addEventListener('click', function (e) {
       delete RD[m]; const sv = lsGet('cbc_rend') || { del: [] }; saveRend((sv.del || []).filter(function (x) { return x !== m; })); CF.mes = null; refresh();
     }, 'Remover'); return;
   }
+  if (t.closest('[data-cinat]')) { abrirInativar(t.closest('[data-cinat]').getAttribute('data-cinat')); return; }
+  if (t.closest('[data-creat]')) { const k = t.closest('[data-creat]').getAttribute('data-creat'); const inf = unitInfo(k); askOk('Reativar a conta ' + (inf ? inf.label : k) + '? Ela volta para as listas, alertas e contagens.', async function () { try { await window.CBS.setStatus(k, 'reativou', '', ''); refresh(); if (TAB === 'conc') renderConc(); showMsg('ok', 'Conta reativada.'); } catch (x) { showMsg('warn', 'Não consegui gravar na planilha: ' + esc(x && x.message ? x.message : x)); } }, 'Reativar'); return; }
+  if (t.closest('[data-cofxsaldo]')) { $('#ofxSaldoIn').click(); return; }
   if (t.closest('[data-cimport]')) { $('#fileIn').click(); return; }
   if (t.closest('#sideToggle')) { setSideCollapsed(!document.body.classList.contains('side-collapsed')); return; }
   if (t.closest('#btnMenu')) { document.body.classList.toggle('menu-open'); return; }
@@ -3684,6 +3715,8 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if
 document.addEventListener('input', function (e) { if (e.target.id === 'cq') { CV.q = e.target.value; applyQ(); } });
 document.addEventListener('change', function (e) {
   const t = e.target;
+  if (t.id === 'showInat') { SHOWINAT = t.checked; refresh(); return; }
+  if (t.id === 'ofxSaldoIn') { importOfxSaldos(Array.prototype.slice.call(t.files)); t.value = ''; return; }
   if (t.matches && t.matches('input[data-cday]')) {
     const p = t.getAttribute('data-cday').split('|');
     $$('section.day[data-day="' + p[1] + '"] input[data-csel="' + p[0] + '"]').forEach(function (c) { if (c.closest('.ci').hidden) return; c.checked = t.checked; const id = c.getAttribute('data-id'); if (t.checked) CSEL[p[0]].add(id); else CSEL[p[0]].delete(id); });
@@ -3699,6 +3732,10 @@ function renderDados() {
   h += mm.length ? '<div class="table-scroll"><table style="min-width:560px"><thead><tr><th class="text-col">Mês</th><th>Contas</th><th class="text-col">Origem</th><th></th></tr></thead><tbody>' + mm.map(function (m) { return '<tr><td class="text-col"><b>' + mLong(m) + '</b></td><td>' + fmtInt(MD[m].accs.length) + '</td><td class="text-col wrap2">' + esc(MD[m].file || '') + '</td><td><button type="button" class="btn small warn" data-rm="' + m + '">Remover</button></td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty" style="padding:12px 0">Nenhum mapa importado ainda.</div>';
   h += '</div><div class="card"><h3>Rendimentos e extratos de conta</h3><p class="card-desc">Extratos de rendimento (fundos do BB, fundos e CDB da Caixa) e extratos das contas correntes. São usados na conferência de saldos.</p><div class="toolbar" style="margin:0 0 10px"><button type="button" class="btn primary" data-cfact="pick">Importar rendimentos (.zip)</button><button type="button" class="btn primary" data-cfact="pickExtr">Importar extratos de conta (.zip)</button></div>';
   h += rr.length ? '<div class="table-scroll"><table style="min-width:560px"><thead><tr><th class="text-col">Mês</th><th>Rendimentos</th><th>Extratos de conta</th><th></th></tr></thead><tbody>' + rr.map(function (m) { const R = RD[m].recs; return '<tr><td class="text-col"><b>' + mLong(m) + '</b></td><td>' + fmtInt(R.filter(function (r) { return recClass(r) === 'rend'; }).length) + '</td><td>' + fmtInt(R.filter(function (r) { return recClass(r) === 'extrato'; }).length) + '</td><td><button type="button" class="btn small warn" data-drm="rend:' + m + '">Remover</button></td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty" style="padding:12px 0">Nenhum extrato importado ainda.</div>';
+  const sd = []; Object.keys(RD).sort().reverse().forEach(function (m) { RD[m].recs.forEach(function (r) { if (r.tipo === 'saldo-ofx') sd.push({ m: m, r: r }); }); });
+  h += '</div><div class="card"><h3>Saldo parado na conta corrente (OFX da Caixa)</h3><p class="card-desc">O extrato impresso da Caixa não mostra o dinheiro parado na conta corrente. O OFX mostra: o saldo final dele entra na conferência de saldos. Vale só para contas da Caixa. É lido automaticamente quando você envia o OFX na conciliação; aqui dá para enviar vários OFX de uma vez, de meses e contas diferentes.</p>' +
+    '<div class="toolbar" style="margin:0 0 8px"><button type="button" class="btn primary small" data-cofxsaldo>Enviar OFX da Caixa (vários)</button><input type="file" id="ofxSaldoIn" accept=".ofx,.qfx" multiple hidden></div>' +
+    (sd.length ? '<div class="table-scroll"><table style="min-width:560px"><thead><tr><th class="text-col">Mês</th><th class="text-col">Conta</th><th>Saldo parado</th><th class="text-col">Data do saldo</th><th class="text-col">Arquivo</th></tr></thead><tbody>' + sd.map(function (x) { const u = unitInfo(x.r.codeName); return '<tr><td class="text-col"><b>' + esc(mLabel(x.m)) + '</b></td><td class="text-col">' + esc(u ? unitLabel(u) : x.r.codeName) + '</td><td>' + fmtBRL(x.r.produtos[0].saldo) + '</td><td class="text-col">' + fmtDate(x.r.dt) + '</td><td class="text-col">' + esc(x.r.arquivo) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty" style="padding:12px">Nenhum saldo registrado ainda.</div>');
   h += '</div><div class="card"><h3>Onde ficam os dados</h3><p class="card-desc" style="margin-bottom:8px">Mapas, rendimentos e extratos ficam gravados na planilha Google do painel e são os mesmos para todos os usuários. A conciliação de cada conta (arquivos OFX e do sistema, o que foi conciliado e como) fica só neste navegador, no seu login: assim mais de uma pessoa concilia ao mesmo tempo sem se atrapalhar.</p><div class="toolbar" style="margin:0"><button type="button" class="btn small" id="btnSave">Salvar relatório (.html)</button><button type="button" class="btn small" id="btnJsonOut">Exportar dados (.json)</button><button type="button" class="btn small" id="btnJsonIn">Importar dados (.json)</button></div></div>';
   body.innerHTML = h;
 }
@@ -3713,6 +3750,55 @@ function setSideCollapsed(on) {   // preferência só deste navegador (não vai 
   try { localStorage.setItem('cbc_ui_side', on ? '1' : '0'); } catch (x) { }
 }
 try { if (localStorage.getItem('cbc_ui_side') === '1') setSideCollapsed(true); } catch (x) { }
+
+async function importOfxSaldos(files) {
+  if (!files.length) return; let ok = 0, igual = 0; const avisos = [];
+  for (const f of files) {
+    try {
+      const r = EN.parseOfx(EN.decodeOfx(await f.arrayBuffer()));
+      const det = detectUnit({ acctId: r.acctId }, [f.name]);
+      if (!det) { avisos.push(f.name + ': não identifiquei a conta.'); continue; }
+      const info = { acctId: r.acctId, bankId: r.bankId, org: r.org, ini: r.ini, fim: r.fim, bal: r.bal, balDt: r.balDt };
+      if (!isCaixa(det.key, info)) { avisos.push(f.name + ': conta de outro banco, não usa saldo parado.'); continue; }
+      if (info.bal == null) { avisos.push(f.name + ': o OFX não traz o saldo final.'); continue; }
+      const rs = registrarSaldoOfx(det.key, info, f.name);
+      if (rs.ok) { if (rs.igual) igual++; else ok++; } else avisos.push(f.name + ': saldo sem data.');
+    } catch (x) { avisos.push(f.name + ': ' + (x && x.message ? x.message : x)); }
+  }
+  refresh(); renderDados();
+  showMsg(avisos.length ? 'warn' : 'ok', '<b>' + ok + '</b> saldo(s) registrado(s)' + (igual ? ', ' + igual + ' já estavam iguais' : '') + '.' + (avisos.length ? '<details class="warns"><summary>' + avisos.length + ' aviso(s)</summary><ul>' + avisos.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></details>' : ''));
+}
+
+/* ---------- contas inativas (conta encerrada): registro na planilha, vale para todos os usuários ---------- */
+function inatBtnHtml(key) {
+  if (!key) return '';
+  return inativa(key, REF) ? '<span><button type="button" class="btn small" data-creat="' + esc(key) + '">Reativar conta</button></span>' : '<span><button type="button" class="btn small warn" data-cinat="' + esc(key) + '" title="Conta encerrada: sai das listas, alertas e contagens">Inativar conta…</button></span>';
+}
+function inatBannerHtml(key) {
+  const st = key && (STORE.cbc_status || {})[key]; if (!st || st.ativo !== false) return '';
+  return '<div class="inat-bar" role="status"><b>Conta inativa' + (st.desde ? ' desde ' + esc(mLabel(st.desde)) : '') + '</b>' + (st.motivo ? ' · ' + esc(st.motivo) : '') + '<small>' + (st.por ? 'por ' + esc(st.por) + ' em ' + esc(String(st.em).slice(0, 10).split('-').reverse().join('/')) : '') + '. Ela não entra nas listas, alertas, contagens e na conferência de saldos dos meses a partir dessa data.</small></div>';
+}
+function abrirInativar(key) {
+  const info = unitInfo(key); if (!info) return; const old = $('#askBox'); if (old) old.remove();
+  const ms = MK.slice().reverse(); const def = (CS && CS.unit === key && CS.month) ? CS.month : REF;
+  const b = document.createElement('div'); b.id = 'askBox';
+  b.innerHTML = '<div class="ask-card" role="dialog" aria-modal="true" aria-labelledby="inTitle" style="max-width:520px"><h3 id="inTitle" style="margin:0 0 6px;font:700 16px Montserrat,Arial,sans-serif">Inativar a conta ' + esc(info.label) + '</h3>' +
+    '<p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft)">' + esc(unitLabel(info)) + '. Use para conta encerrada. A conta sai das listas, alertas, contagens e da conferência de saldos <b>a partir do mês escolhido</b>; os meses anteriores continuam como estão. Dá para reativar depois.</p>' +
+    '<label class="fb-field" style="display:block;margin-bottom:10px"><span class="fb-cap">Inativa a partir de</span><select id="inDesde" style="width:100%">' + ms.map(function (m) { return '<option value="' + m + '"' + (m === def ? ' selected' : '') + '>' + esc(mLong(m)) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="fb-field" style="display:block"><span class="fb-cap">Motivo (obrigatório)</span><textarea id="inMotivo" rows="2" style="width:100%" placeholder="Ex.: conta encerrada no banco em 10/2026, saldo transferido para a 4-540"></textarea></label>' +
+    '<p id="inErr" class="mini-note" style="color:var(--alert);min-height:16px;margin:6px 0 0"></p>' +
+    '<div class="row-act"><button type="button" class="btn small" data-ask="no">Cancelar</button><button type="button" class="btn small primary" id="inOk">Inativar conta</button></div></div>';
+  document.body.appendChild(b);
+  b.addEventListener('click', function (ev) { if (ev.target === b || ev.target.closest('[data-ask=no]')) b.remove(); });
+  $('#inMotivo', b).focus();
+  $('#inOk', b).addEventListener('click', async function () {
+    const motivo = ($('#inMotivo', b).value || '').trim(), desde = $('#inDesde', b).value;
+    if (motivo.length < 3) { $('#inErr', b).textContent = 'Informe o motivo.'; return; }
+    this.disabled = true; $('#inErr', b).textContent = 'Gravando na planilha…';
+    try { await window.CBS.setStatus(key, 'inativou', desde, motivo); b.remove(); refresh(); if (TAB === 'conc') renderConc(); showMsg('ok', 'Conta <b>' + esc(info.label) + '</b> inativada a partir de ' + esc(mLabel(desde)) + '. Dá para ver as contas inativas marcando “Mostrar contas inativas”.'); }
+    catch (x) { this.disabled = false; $('#inErr', b).textContent = 'Não consegui gravar na planilha: ' + (x && x.message ? x.message : x); }
+  });
+}
 function concAfter() { concSave(); renderConc(); }
 document.addEventListener('click', function (e) {
   const el = e.target.closest('[data-cact]'), fl = e.target.closest('[data-cflt]');
@@ -3779,7 +3865,7 @@ function unitKeyOf(red) { const g = groupOf(red); return g ? g.key : red; }
 let RD = {};                       // mês -> { file, recs: [...] }
 const CF = { mes: null, base: 'sb', cod: 'todas', lim: {} };
 const BANCO_TIPO = { 'Fundo BB': '001', 'Fundo Caixa': '104', 'CDB Caixa': '104', 'CDB BB': '001', 'Conta corrente': '104' };
-function recClass(r) { return r.tipo === 'extrato' ? 'extrato' : 'rend'; }
+function recClass(r) { return r.tipo === 'extrato' ? 'extrato' : r.tipo === 'saldo-ofx' ? 'ofx' : 'rend'; }
 function loadRend() {
   RD = {}; Object.keys(EMB.rend || {}).forEach(function (k) { RD[k] = EMB.rend[k]; });
   const s = lsGet('cbc_rend');
@@ -3802,7 +3888,8 @@ function matchByBase(b, idx) {
 function rendAgg(mes, opts) {
   opts = opts || {};
   const d = RD[mes]; if (!d) return null;
-  const idx = acctIndex(), out = {}, warns = [];
+  const idx = acctIndex(), out = {}, warns = [], ofxL = [];
+  const NEWACC = function (k) { return { key: k, files: [], prods: [], saldo: 0, rend: 0, estimado: false, fora: 0, banco: '', agencia: '', ctas: [], tipos: new Set() }; };
   d.recs.forEach(function (r) {
     if (opts.semExtrato && recClass(r) === 'extrato') return;
     let key = r.codeName ? unitKeyOf(r.codeName) : null;
@@ -3812,7 +3899,8 @@ function rendAgg(mes, opts) {
       else if (key && UN[REF] && unitInfo(key)) warns.push('Arquivo “' + r.arquivo + '”: a conta ' + r.conta + ' do extrato não confere com a conta cadastrada nos mapas para ' + r.codeName + ' (' + unitInfo(key).contas.join(', ') + ').');
     }
     if (!key) { warns.push('Arquivo “' + r.arquivo + '”: não consegui identificar a conta.'); return; }
-    const a = out[key] = out[key] || { key: key, files: [], prods: [], saldo: 0, rend: 0, estimado: false, fora: 0, banco: '', agencia: '', ctas: [], tipos: new Set() };
+    if (recClass(r) === 'ofx') { ofxL.push([key, r]); return; }   // saldo parado (OFX): entra depois, se o extrato não trouxe o saldo
+    const a = out[key] = out[key] || NEWACC(key);
     a.files.push(r.arquivo); a.tipos.add(r.tipo);
     if (r.agencia && !a.agencia) a.agencia = r.agencia; if (r.conta && a.ctas.indexOf(r.conta) < 0) a.ctas.push(r.conta);
     (r.warns || []).forEach(function (w) { if (!/sem lançamentos|saldo total/.test(w)) warns.push('Arquivo “' + r.arquivo + '”: ' + w); });
@@ -3825,6 +3913,12 @@ function rendAgg(mes, opts) {
     r.produtos.forEach(function (p) {
       if (p.dias && p.dias.length) { const lim = mEnd(mes).toISOString().slice(0, 10); const ok = p.dias.filter(function (x) { return x[0] <= lim; }); p = Object.assign({}, p, { saldo: ok.length ? ok[ok.length - 1][1] : p.saldo }); }
       a.prods.push(p); a.saldo = r2(a.saldo + p.saldo); if (p.semSaldo) a.semSaldo = true; a.rend = r2(a.rend + p.rend); if (p.estimado) a.estimado = true; if (!a.banco) a.banco = BANCO_TIPO[p.tipo] || ''; });
+  });
+  ofxL.forEach(function (x) {
+    const r = x[1]; if (r.mes && r.mes !== mes) return;
+    const a = out[x[0]] = out[x[0]] || NEWACC(x[0]);
+    if (a.prods.some(function (p) { return p.tipo === 'Conta corrente' && !p.semSaldo && Math.abs(p.saldo) >= 0.005; })) return;   // o extrato da conta já mostrou o saldo: não conta duas vezes
+    (r.produtos || []).forEach(function (p) { a.prods.push(p); a.saldo = r2(a.saldo + p.saldo); a.ofxSaldo = r2((a.ofxSaldo || 0) + p.saldo); if (!a.banco) a.banco = '104'; });
   });
   Object.keys(out).forEach(function (k) {
     const a = out[k], u = unitInfo(k);
@@ -3935,7 +4029,7 @@ function renderSaldos() {
     (meses.length ? '<label class="seg-wrap">Mês <select class="in-sm" id="cfMes">' + meses.slice().reverse().map(function (m) { return '<option value="' + m + '"' + (m === CF.mes ? ' selected' : '') + '>' + mLong(m) + '</option>'; }).join('') + '</select></label>' : '') +
     (CF.mes ? '<button type="button" class="btn small warn" data-cfact="rm">Remover este mês</button>' : '') + '</div></div>';
   if (!CF.mes) { body.innerHTML = h + '<div class="card empty-card">Nenhum extrato de rendimento importado ainda.</div>'; return; }
-  const G = rendAgg(CF.mes); const A = Object.keys(G.accs).map(function (k) { return G.accs[k]; }).sort(function (x, y) { return codeCmp(x.u || { pref: x.key.split('-')[0], cod: +x.key.split('-')[1] }, y.u || { pref: y.key.split('-')[0], cod: +y.key.split('-')[1] }); });
+  const G = rendAgg(CF.mes); const A = Object.keys(G.accs).filter(function (k) { return SHOWINAT || !inativa(k, CF.mes); }).map(function (k) { return G.accs[k]; }).sort(function (x, y) { return codeCmp(x.u || { pref: x.key.split('-')[0], cod: +x.key.split('-')[1] }, y.u || { pref: y.key.split('-')[0], cod: +y.key.split('-')[1] }); });
   const comSaldo = A.filter(function (a) { return !a.zero && !a.somentePeriodoErrado; }), zer = A.filter(function (a) { return a.zero && !a.somentePeriodoErrado; }), fora = A.filter(function (a) { return a.somentePeriodoErrado; });
   const totS = sum(comSaldo, function (a) { return a.saldo; }), totR = sum(A.filter(function (a) { return !a.somentePeriodoErrado; }), function (a) { return a.rend; });
   const zerComRend = zer.filter(function (a) { return !isZero(a.rend); }).length;
@@ -4050,11 +4144,12 @@ const CONFIG = {
   planilhaId: '1GTF0l-M6io_uwncdVJsn1Fo39NdeqGE_ry3v2MoVxwo',
   escopos: 'https://www.googleapis.com/auth/spreadsheets openid email profile'
 };
-const ABA = { cfg: 'Config', meses: 'Mapas_Meses', contas: 'Mapas_Contas', pend: 'Mapas_Pendencias', rmeses: 'Rend_Meses', rrec: 'Rend_Registros', hist: 'Historico' };
+const ABA = { cfg: 'Config', meses: 'Mapas_Meses', contas: 'Mapas_Contas', pend: 'Mapas_Pendencias', rmeses: 'Rend_Meses', rrec: 'Rend_Registros', hist: 'Historico', status: 'Contas_Status' };
 const HEAD = {};
 HEAD[ABA.cfg] = ['chave', 'valor'];
 HEAD[ABA.meses] = ['mes', 'periodo_ini', 'periodo_fim', 'arquivo', 'avisos_json'];
 HEAD[ABA.contas] = ['mes', 'cod_reduzido', 'prefixo', 'cod', 'banco', 'agencia', 'conta', 'conta_contabil', 'saldo_contabil', 'saldo_banco', 'conferencia'];
+HEAD[ABA.status] = ['quando', 'por', 'conta', 'acao', 'desde', 'motivo'];
 HEAD[ABA.pend] = ['mes', 'cod_reduzido', 'tipo', 'data', 'valor', 'historico'];
 HEAD[ABA.rmeses] = ['mes', 'arquivo'];
 HEAD[ABA.rrec] = ['mes', 'ordem', 'registro_json'];
@@ -4236,6 +4331,9 @@ async function lerTudo() {
   const rr = lerLinhas(vr, ABA.rrec).filter(function (r) { return rend[r[0]]; }).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]; });
   rr.forEach(function (r) { try { rend[r[0]].recs.push(JSON.parse(cel(r, 2))); } catch (e) { /* linha corrompida */ } });
   let del1 = [], del2 = [], par = {}; try { del1 = JSON.parse(CFG.del_meses || '[]'); } catch (e) { /* vazio */ } try { del2 = JSON.parse(CFG.del_rend || '[]'); } catch (e) { /* vazio */ } try { par = JSON.parse(CFG.params || '{}'); } catch (e) { /* vazio */ }
+  const stt = {};   // contas inativas: registro de eventos (só acrescenta linhas); vale o último evento de cada conta
+  lerLinhas(vr, ABA.status).forEach(function (r) { const k = String(cel(r, 2) || ''); if (!k) return; stt[k] = String(cel(r, 3)) === 'inativou' ? { ativo: false, desde: String(cel(r, 4) || ''), motivo: String(cel(r, 5) || ''), por: String(cel(r, 1) || ''), em: String(cel(r, 0) || '') } : { ativo: true, por: String(cel(r, 1) || ''), em: String(cel(r, 0) || '') }; });
+  STORE.cbc_status = stt;
   STORE.cbc_meses = { months: months, del: del1 }; STORE.cbc_rend = { months: rend, del: del2 }; STORE.cbc_params = par;
   WROTE.meses = sigMap(months); WROTE.rend = sigMap(rend);
 }
@@ -4315,7 +4413,14 @@ function boot() {
     else if (++n > 150) { clearInterval(iv); loginMsg('Não foi possível carregar o login do Google (sem internet ou bloqueado por rede/extensão). Recarregue a página.'); }
   }, 100);
 }
-window.CBS = { dirty: dirty, flushNow: flushNow, CONFIG: CONFIG, user: function () { return SESSAO ? SESSAO.u : ''; } };
+async function setStatus(conta, acao, desde, motivo) {   // acao: 'inativou' | 'reativou'. Grava antes de mudar na tela; se falhar, nada muda.
+  const q = agora(), por = SESSAO ? SESSAO.u : '';
+  await SHEETS('/values/' + enc(ABA.status + '!A:F') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { method: 'POST', body: { values: [[q, por, conta, acao, desde || '', String(motivo || '').slice(0, 2000)]] } });
+  STORE.cbc_status = STORE.cbc_status || {};
+  STORE.cbc_status[conta] = acao === 'inativou' ? { ativo: false, desde: desde || '', motivo: motivo || '', por: por, em: q } : { ativo: true, por: por, em: q };
+  try { await historico(acao === 'inativou' ? 'inativou conta' : 'reativou conta', conta + (desde ? ' desde ' + desde : '') + (motivo ? ' · ' + motivo : '')); } catch (e) { /* o registro principal já está gravado */ }
+}
+window.CBS = { setStatus: setStatus, dirty: dirty, flushNow: flushNow, CONFIG: CONFIG, user: function () { return SESSAO ? SESSAO.u : ''; } };
 boot();
 })();
 
