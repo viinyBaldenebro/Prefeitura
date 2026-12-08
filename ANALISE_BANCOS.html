@@ -733,6 +733,45 @@ body :is(input[type=checkbox], input[type=radio]):disabled{ opacity:.45; cursor:
 .conc-head .stepper{ margin-bottom:0; }
 @media (max-width:640px){ .btn.hb2 span:not(.bdg){ display:none; } .btn.hb2{ padding:0 10px; } }
 
+/* menu lateral: importar, recolher */
+.side-top{ display:flex; gap:6px; align-items:center; margin:0 0 14px; }
+.side-import{ flex:1; display:flex; align-items:center; justify-content:center; gap:8px; height:38px; border:0; border-radius:10px; background:var(--amarelo); color:#3A2A00; font:700 13px Montserrat,Arial,sans-serif; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.12); }
+.side-import:hover{ filter:brightness(.96); }
+.side-import .ic, .side-toggle .ic{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.side-toggle{ flex:none; width:34px; height:38px; display:grid; place-items:center; border:1.5px solid var(--fld-bd); background:#fff; border-radius:10px; color:var(--azul-esc); cursor:pointer; }
+.side-toggle:hover{ background:var(--contrato-soft); }
+.side-toggle .ic{ transition:transform .2s; }
+body.side-collapsed .side-toggle .ic{ transform:rotate(180deg); }
+@media (min-width:901px){
+  .shell{ transition:grid-template-columns .18s; }
+  body.side-collapsed .shell{ grid-template-columns:68px minmax(0,1fr); }
+  body.side-collapsed aside.side{ padding:16px 8px 28px; overflow-x:hidden; }
+  body.side-collapsed .side-top{ flex-direction:column; }
+  body.side-collapsed .side-import{ width:100%; flex:none; } body.side-collapsed .side-import span{ display:none; }
+  body.side-collapsed .side-toggle{ width:100%; height:32px; }
+  body.side-collapsed .sg-t{ font-size:0; height:1px; background:var(--line); margin:10px 8px; padding:0; }
+  body.side-collapsed aside.side nav.tabs button{ justify-content:center; padding:10px 0; position:relative; }
+  body.side-collapsed aside.side nav.tabs button span:not(.tab-n){ display:none; }
+  body.side-collapsed aside.side nav.tabs button .tab-n{ position:absolute; top:2px; right:6px; margin:0; }
+}
+@media (max-width:900px){ .side-toggle{ display:none; } }
+.ch-badges{ display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.cpill{ display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font:700 11.5px Inter,Arial,sans-serif; border:1px solid transparent; }
+.cpill .ic{ width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+.cpill.ok{ background:var(--receita-soft); color:var(--receita); border-color:#BFE3CE; }
+.cpill.no{ background:#FDECEA; color:var(--alert); border-color:#F3C0BB; }
+.cpill.wn{ background:#FFF4D1; color:#6B4A00; border-color:#F0D98A; }
+.ci-t .hint{ display:block; font-size:11px; color:var(--ink-faint); font-weight:500; margin-top:1px; }
+.ci-t .ci-doc{ opacity:.6; }
+.done-card h4{ margin:0 0 4px; font:700 18px Montserrat,Arial,sans-serif; color:var(--receita); }
+.done-ico{ width:54px; height:54px; border-radius:50%; background:var(--receita-soft); color:var(--receita); display:grid; place-items:center; margin:0 auto 10px; }
+.done-ico .ic{ width:30px; height:30px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+.done-opts{ display:grid; gap:8px; margin:12px 0; text-align:left; }
+.done-opts label{ display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1.5px solid var(--line); border-radius:10px; cursor:pointer; font-size:13px; }
+.done-opts label small{ display:block; color:var(--ink-soft); }
+.done-opts label.off{ opacity:.5; cursor:not-allowed; }
+.done-act{ display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+
 #login h1{ margin:0 0 6px; font-size:20px; } #login p{ margin:0 0 16px; color:var(--ink-soft); font-size:14px; line-height:1.45; }
 #login .btn-google{ width:100%; padding:11px 14px; font-size:15px; font-weight:600; border-radius:9px; border:0; background:var(--hdr); color:#fff; cursor:pointer; }
 #login .btn-google:disabled{ opacity:.55; cursor:wait; }
@@ -829,7 +868,6 @@ header.top{ padding-top:calc(8px + env(safe-area-inset-top,0px)); padding-bottom
       <div class="hdr-user" id="hUserBox" hidden><span id="hUser"></span> <button type="button" class="btn-hdr" id="btnSair">Sair</button></div>
       <div id="syncSt" class="sync"></div>
       <div class="hdr-btns">
-        <button type="button" class="btn-hdr solid" id="btnUpload" title="Importar o mapa de conciliação: .zip do mês ou PDFs soltos. Também dá para arrastar para esta página.">Importar mapa</button>
         <button type="button" class="btn-hdr" id="btnRevert" hidden>Voltar ao relatório publicado</button>
         <button type="button" class="btn-hdr" id="btnPrint">Imprimir</button>
       </div>
@@ -871,22 +909,23 @@ header.top{ padding-top:calc(8px + env(safe-area-inset-top,0px)); padding-bottom
 <div class="shell">
 <div id="menuBack" class="no-print"></div>
 <aside class="side no-print" id="side">
+<div class="side-top"><button type="button" class="side-import" data-cimport title="Importar mapa de conciliação (.zip ou PDFs)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4"/></svg><span>Importar mapa</span></button><button type="button" class="side-toggle" id="sideToggle" aria-label="Recolher o menu" aria-expanded="true" title="Recolher o menu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>
 <nav class="tabs" aria-label="Seções do relatório" role="tablist">
 <div class="sg"><div class="sg-t">Gestão</div>
-  <button type="button" role="tab" class="tab-btn active" data-tab="contas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9 10v8M15 10v8M19 10v8"/><path d="M3 20h18"/></svg><span>Contas</span></button>
-  <button type="button" role="tab" class="tab-btn" data-tab="conta"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/></svg><span>Análise da conta</span></button>
-  <button type="button" role="tab" class="tab-btn" data-tab="evolucao"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Evolução mensal</span></button>
-  <button type="button" role="tab" class="tab-btn" data-tab="alertas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4z"/><path d="M10 21h4"/></svg><span>Alertas</span> <span class="tab-n" id="tabN" hidden></span></button>
+  <button type="button" role="tab" class="tab-btn active" data-tab="contas" title="Contas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9 10v8M15 10v8M19 10v8"/><path d="M3 20h18"/></svg><span>Contas</span></button>
+  <button type="button" role="tab" class="tab-btn" data-tab="conta" title="Análise da conta"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/></svg><span>Análise da conta</span></button>
+  <button type="button" role="tab" class="tab-btn" data-tab="evolucao" title="Evolução mensal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Evolução mensal</span></button>
+  <button type="button" role="tab" class="tab-btn" data-tab="alertas" title="Alertas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4z"/><path d="M10 21h4"/></svg><span>Alertas</span> <span class="tab-n" id="tabN" hidden></span></button>
 </div>
 <div class="sg"><div class="sg-t">Conciliação bancária</div>
-  <button type="button" role="tab" class="tab-btn" data-tab="saldos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/><path d="M12 3v18"/></svg><span>Conferência de saldos</span></button>
-  <button type="button" role="tab" class="tab-btn" data-tab="conc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg><span>Conciliação bancária</span></button>
+  <button type="button" role="tab" class="tab-btn" data-tab="saldos" title="Conferência de saldos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/><path d="M12 3v18"/></svg><span>Conferência de saldos</span></button>
+  <button type="button" role="tab" class="tab-btn" data-tab="conc" title="Conciliação bancária"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg><span>Conciliação bancária</span></button>
 </div>
 <div class="sg"><div class="sg-t">Dados</div>
-  <button type="button" role="tab" class="tab-btn" data-tab="dados"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg><span>Importação de dados</span></button>
+  <button type="button" role="tab" class="tab-btn" data-tab="dados" title="Importação de dados"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg><span>Importação de dados</span></button>
 </div>
 <div class="sg"><div class="sg-t">Ajuda</div>
-  <button type="button" role="tab" class="tab-btn" data-tab="como"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17v.01"/></svg><span>Como ler</span></button>
+  <button type="button" role="tab" class="tab-btn" data-tab="como" title="Como ler"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17v.01"/></svg><span>Como ler</span></button>
 </div>
 </nav>
 </aside>
@@ -3052,11 +3091,11 @@ async function handleConcFiles(files, force) {
       if (ext === 'ofx' || ext === 'qfx') {
         const r = EN.parseOfx(EN.decodeOfx(await f.arrayBuffer()));
         if (!r.items.length) { warns.push(f.name + ': nenhum lançamento encontrado no OFX.'); continue; }
-        nO = { items: r.items, name: f.name, info: { acctId: r.acctId, bankId: r.bankId, org: r.org, ini: r.ini, fim: r.fim } }; r.warns.forEach(function (w) { warns.push(w); });
+        nO = { file: f, items: r.items, name: f.name, info: { acctId: r.acctId, bankId: r.bankId, org: r.org, ini: r.ini, fim: r.fim } }; r.warns.forEach(function (w) { warns.push(w); });
       } else {
         const r = await readMovFile(f);
         if (!r.items.length) { warns.push(f.name + ': ' + (r.warns[0] || 'nenhum lançamento encontrado.')); continue; }
-        nM = { items: r.items, name: f.name }; r.warns.slice(0, 5).forEach(function (w) { warns.push(f.name + ': ' + w); });
+        nM = { file: f, items: r.items, name: f.name }; r.warns.slice(0, 5).forEach(function (w) { warns.push(f.name + ': ' + w); });
       }
     } catch (e) { warns.push(f.name + ': ' + (e && e.message ? e.message : e)); }
   }
@@ -3075,6 +3114,7 @@ async function handleConcFiles(files, force) {
     }
   }
   CV.pendingFiles = null;
+  if (force || !CV.raw) CV.raw = {}; if (nO) CV.raw.o = nO.file; if (nM) CV.raw.m = nM.file;   // originais, só para o botão "salvar arquivos de entrada"
   const det = detectUnit(info, names);
   const month = detectMonth({ ofxInfo: info, mov: mov, ofx: ofx });
   const unit = det ? det.key : (prev && prev.unit ? prev.unit : (SEL || ''));
@@ -3215,7 +3255,9 @@ const ICP = {
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  jump: '<path d="M7 17L17 7M9 7h8v8"/>'
+  jump: '<path d="M7 17L17 7M9 7h8v8"/>',
+  upload: '<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4"/>',
+  save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>'
 };
 function ico(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICP[n] + '</svg>'; }
 
@@ -3291,12 +3333,38 @@ function stepperHtml(cur, D) {
     return '<button type="button" role="tab" class="stp' + (cur === x.n ? ' on' : '') + (x.done ? ' done' : '') + '" data-cstep="' + x.n + '"' + (x.ok ? '' : ' disabled') + ' aria-selected="' + (cur === x.n) + '"><span class="stp-n">' + (x.done ? ico('check') : x.n) + '</span><span class="stp-t"><b>' + x.t + '</b><small>' + esc(x.s) + '</small></span></button>';
   }).join('') + '</div>';
 }
+function concState(D) {   // pendência no mapa e situação da conciliação
+  const U = CS.unit && UN[CS.month] && UN[CS.month][CS.unit] || null;
+  const rest = D ? D.pendM + D.pendO : null; let fecha = null;
+  if (D) { try { const C = concClosure(D); if (C) fecha = !C.missing.length && !C.extra.length; } catch (x) { } }
+  return { U: U, rest: rest, fecha: fecha, done: !!D && rest === 0 && fecha !== false };
+}
+function concBadgesHtml(D) {
+  const st = concState(D); const pill = function (c, ic, t) { return '<span class="cpill ' + c + '">' + ico(ic) + t + '</span>'; }; let h = '';
+  if (st.U) { const u = st.U; h += (u.nTot === 0 && isZero(u.dif)) ? pill('ok', 'check', 'Mapa: sem pendência') : pill('no', 'warn', 'Mapa: com pendência · ' + fmtInt(u.nTot) + ' item(ns)' + (isZero(u.dif) ? '' : ' · diferença ' + fmtBRL(u.dif))); }
+  else if (CS.unit) h += pill('wn', 'warn', 'Mapa de ' + mLabel(CS.month) + ' não carregado');
+  if (D) h += st.done ? pill('ok', 'check', 'Conciliada, sem diferença') + ' <button type="button" class="link-btn" data-cact="openDone">' + ico('save') + ' Salvar mapa…</button>'
+    : pill(st.rest ? 'wn' : 'no', 'warn', st.rest ? fmtInt(st.rest) + ' lançamento(s) sem conciliar' : 'Fechamento do mapa com diferença');
+  return h ? '<div class="ch-badges" aria-label="Situação">' + h + '</div>' : '';
+}
+function doneModalHtml() {
+  const raw = CV.raw || {}, okO = !!(raw.o && raw.o.name === CS.ofxName), okM = !!(raw.m && raw.m.name === CS.movName);
+  const opt = function (id, on, dis, t, s) { return '<label class="' + (dis ? 'off' : '') + '"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + '><span><b>' + t + '</b><small>' + s + '</small></span></label>'; };
+  return '<div class="done-card" style="text-align:center"><div class="done-ico">' + ico('check') + '</div><h4>Conta conciliada, sem diferença</h4>' +
+    '<p class="card-desc" style="margin:0 0 6px">' + esc(CS.unit ? unitLabel(unitInfo(CS.unit)) : '') + ' · ' + esc(mLabel(CS.month)) + '. Não há mais lançamentos sem conciliar' + (concState(concDerive()).fecha ? ' e o fechamento do mapa confere' : '') + '.</p>' +
+    '<p style="margin:10px 0 0"><b>Deseja salvar o mapa da conciliação?</b></p><div class="done-opts">' +
+    opt('dsCsv', true, false, 'Resultado da conciliação (CSV)', 'Todos os grupos, com a forma (proposta ou manual), quando e por quem') +
+    opt('dsO', okO, !okO, 'Arquivo de entrada: extrato do banco (.ofx)', okO ? esc(CS.ofxName) : 'só fica disponível na sessão em que o arquivo foi enviado') +
+    opt('dsM', okM, !okM, 'Arquivo de entrada: movimento do sistema', okM ? esc(CS.movName) : 'só fica disponível na sessão em que o arquivo foi enviado') +
+    '</div><div class="done-act"><button type="button" class="btn" data-cact="doneClose">Agora não</button><button type="button" class="btn primary" data-cact="doneSave">Salvar selecionados</button></div></div>';
+}
 function concHeadHtml(cur, D, S) {   // painel de etapas: identificação da conta + atalhos de arquivo/status/suspeitos + etapas
   const ok = bothFiles(), nS = S && ok ? S.list.length : 0;
   const un = CS.unit && unitInfo(CS.unit) ? unitLabel(unitInfo(CS.unit)) : 'Conta ainda não identificada';
   const btn = function (id, act, side, icon, lab, tip, cls, dis) { return '<button type="button" class="btn small hb2' + (cls ? ' ' + cls : '') + '" id="' + id + '" data-cact="' + act + '"' + (side ? ' data-side="' + side + '"' : '') + ' title="' + tip + '" aria-label="' + tip + '"' + (dis ? ' disabled' : '') + '>' + ico(icon) + '<span>' + lab + '</span>' + (id === 'hSus' ? '<i class="bdg" id="hSusN"' + (nS ? '' : ' hidden') + '>' + (nS || '') + '</i>' : '') + '</button>'; };
-  return '<div class="conc-head no-print"><div class="ch-top"><div class="ch-id"><b>' + esc(un) + '</b><span>' + (CS.month ? esc(mLabel(CS.month)) : 'mês não identificado') + '</span></div>' +
+  return '<div class="conc-head no-print"><div class="ch-top"><div class="ch-id"><b>' + esc(un) + '</b><span>' + (CS.month ? esc(mLabel(CS.month)) : 'mês não identificado') + '</span>' + concBadgesHtml(D) + '</div>' +
     '<div class="ch-act" role="group" aria-label="Atalhos da conciliação">' +
+    '<button type="button" class="btn small hb2 imp" data-cimport title="Importar mapa de conciliação (.zip ou PDFs)" aria-label="Importar mapa">' + ico('upload') + '<span>Importar mapa</span></button>' +
     btn('hOfx', 'pick', 'o', 'bank', 'Trocar OFX', 'Trocar o arquivo OFX do banco (a conciliação já feita é mantida)', CS.ofx.length ? 'ok' : '') +
     btn('hSis', 'pick', 'm', 'sheet', 'Trocar sistema', 'Trocar o arquivo do sistema (a conciliação já feita é mantida)', CS.mov.length ? 'ok' : '') +
     btn('hSts', 'openStatus', '', 'status', 'Status', 'Status da conciliação e fechamento do mapa', '', !ok) +
@@ -3380,13 +3448,16 @@ function propTip(g, D) {
   return 'Proposta do motor (' + g.score + '%): ' + g.rule + '\n' + lines.slice(0, 8).join('\n') + '\nClique para conciliar.';
 }
 function ciRow(side, it, st) {
-  const txt = side === 'm' ? (it.text || ((it.doc || '') + ' ' + (it.h || '')).trim()) : (it.memo + (it.chk ? ' · doc ' + it.chk : ''));
+  const dd = ((side === 'm' ? st.D.mm : st.D.oo) || {})[it.id] || it;   // item já enriquecido pelo motor (descrição completa e categoria)
+  const txt = side === 'm' ? (dd.text || ((it.doc && it.doc !== '-' ? it.doc + ' · ' : '') + (it.h || '')).trim()) : (dd.memo || it.memo);
+  const cat = dd.cat, hint = cat ? (HINTS[cat] || '') : '';
+  const sub = (cat && EN.CATS[cat] ? EN.CATS[cat] : '') + (hint ? ' · ' + hint : '');
   let b = '';
   if (st.susp) b += '<span class="ci-warn" data-tt="' + esc(st.susp.why.join('\n')) + '" aria-label="Pode estar errado">' + ico('warn') + '</span>';
   if (st.done) b += '<span class="ci-badge ok" data-tt="' + esc(howTip(st.g)) + '">' + ico('check') + HOWS[howOf(st.g)] + '</span><button type="button" class="icon-btn sm" data-cact="undo" data-id="' + st.g.id + '" aria-label="Desfazer esta conciliação" data-tt="Desfazer esta conciliação">' + ico('undo') + '</button>';
   else if (st.prop) b += '<button type="button" class="ci-badge prop" data-cact="acc" data-id="' + st.prop.id + '" data-tt="' + esc(propTip(st.prop, st.D)) + '">Proposta ' + st.prop.score + '%</button>';
   else { b += tpill(SUGT[side](it.v)); if (st.mp) b += '<span class="ci-badge map" data-tt="' + esc('Consta no mapa: ' + st.mp.t + ' ' + fmtDate(st.mp.d) + ' ' + fmtBRL(st.mp.v) + ' ' + st.mp.doc) + '">no mapa</span>'; }
-  return '<div class="ci' + (st.done ? ' done' : '') + (st.susp ? ' sus' : '') + '" data-row="' + side + it.id + '"><label class="ci-main">' + (st.done ? '<span class="ci-chk"></span>' : '<input type="checkbox" data-csel="' + side + '" data-id="' + it.id + '"' + (CSEL[side].has(it.id) ? ' checked' : '') + '>') + '<span class="ci-d">' + fmtDate(it.d).slice(0, 5) + '</span><span class="ci-t">' + esc(txt) + '</span></label><span class="ci-v' + (it.v < 0 ? ' neg' : '') + '">' + fmtBRL(it.v) + '</span><span class="ci-b">' + b + '</span></div>';
+  return '<div class="ci' + (st.done ? ' done' : '') + (st.susp ? ' sus' : '') + '" data-row="' + side + it.id + '"><label class="ci-main">' + (st.done ? '<span class="ci-chk"></span>' : '<input type="checkbox" data-csel="' + side + '" data-id="' + it.id + '"' + (CSEL[side].has(it.id) ? ' checked' : '') + '>') + '<span class="ci-d">' + fmtDate(it.d).slice(0, 5) + '</span><span class="ci-t">' + esc(txt) + (side === 'o' && it.chk ? ' <span class="ci-doc">· doc ' + esc(it.chk) + '</span>' : '') + (sub ? '<span class="hint">' + esc(sub) + '</span>' : '') + '</span></label><span class="ci-v' + (it.v < 0 ? ' neg' : '') + '">' + fmtBRL(it.v) + '</span><span class="ci-b">' + b + '</span></div>';
 }
 function step4Html(D, S) {
   const MI = mapaIndex();
@@ -3470,8 +3541,8 @@ function suspModalHtml(S) {
 function renderModal(D, S) {
   const box = $('#cModal'); if (!box) return;
   if (!CV.modal || !CS || !bothFiles()) { box.hidden = true; return; }
-  $('#cmTitle').textContent = CV.modal === 'status' ? 'Status da conciliação' : 'Movimentos que podem estar errados';
-  $('#cmBody').innerHTML = CV.modal === 'status' ? statusModalHtml(D, S) : suspModalHtml(S);
+  $('#cmTitle').textContent = CV.modal === 'status' ? 'Status da conciliação' : CV.modal === 'done' ? 'Conciliação concluída' : 'Movimentos que podem estar errados';
+  $('#cmBody').innerHTML = CV.modal === 'status' ? statusModalHtml(D, S) : CV.modal === 'done' ? doneModalHtml() : suspModalHtml(S);
   box.hidden = false;
 }
 function updateHdrConc(S) { }   // os atalhos agora ficam no painel de etapas (concHeadHtml)
@@ -3491,6 +3562,9 @@ function renderConc() {
   D.doneM = doneM; D.doneO = doneO; D.pendM = CS.mov.filter(function (m) { return !doneM.has(m.id); }).length; D.pendO = CS.ofx.filter(function (o) { return !doneO.has(o.id); }).length;
   const S = concSuspects(D);
   body.innerHTML = concHeadHtml(cur, D, S) + ctxBarHtml() + (cur === 1 ? step1Html() : cur === 2 ? step2Html() : cur === 3 ? step3Html(D) : step4Html(D, S));
+  const stt = concState(D); CV.doneSt = CV.doneSt || {}; const dk = CS.unit + '|' + CS.month, ds = CV.doneSt[dk] = CV.doneSt[dk] || {};
+  if (!stt.done) { ds.wasPend = true; ds.shown = false; }
+  else if (ds.wasPend && !ds.shown) { ds.shown = true; CV.modal = 'done'; }   // só avisa quando a conta ACABA de fechar (não ao abrir uma conciliação já concluída)
   concSelInfo(); applyQ(); updateHdrConc(S); renderModal(D, S);
 }
 function applyQ() {
@@ -3584,6 +3658,14 @@ document.addEventListener('click', function (e) {
   const ca = t.closest('[data-cact]'); const a = ca && ca.getAttribute('data-cact');
   if (a === 'clearSel') { CSEL.m.clear(); CSEL.o.clear(); $$('input[data-csel]').forEach(function (c) { c.checked = false; }); concSelInfo(); return; }
   if (a === 'openStatus' || a === 'openSusp') { if (!bothFiles()) return; CV.modal = a === 'openStatus' ? 'status' : 'susp'; renderConc(); return; }
+  if (a === 'openDone') { if (!bothFiles()) return; CV.modal = 'done'; renderConc(); return; }
+  if (a === 'doneClose') { CV.modal = null; const b = $('#cModal'); if (b) b.hidden = true; return; }
+  if (a === 'doneSave') {
+    const on = function (id) { const c = $('#' + id); return !!(c && c.checked && !c.disabled); }; const raw = CV.raw || {}; let n = 0;
+    if (on('dsCsv')) { concExport(); n++; }
+    [['dsO', raw.o], ['dsM', raw.m]].forEach(function (p, i) { if (on(p[0]) && p[1]) { n++; setTimeout(function () { const u = URL.createObjectURL(p[1]), x = document.createElement('a'); x.href = u; x.download = p[1].name; document.body.appendChild(x); x.click(); x.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }, 500 * (i + 1)); }; });
+    CV.modal = null; const b = $('#cModal'); if (b) b.hidden = true; showMsg(n ? 'ok' : 'info', n ? 'Salvando ' + n + ' arquivo(s) na pasta de downloads do navegador.' : 'Nada foi selecionado para salvar.'); return;
+  }
   if (a === 'closeModal') { CV.modal = null; const b = $('#cModal'); if (b) b.hidden = true; return; }
   if (t.id === 'cModal') { CV.modal = null; t.hidden = true; return; }
   const dr = t.closest('[data-drm]');
@@ -3593,6 +3675,8 @@ document.addEventListener('click', function (e) {
       delete RD[m]; const sv = lsGet('cbc_rend') || { del: [] }; saveRend((sv.del || []).filter(function (x) { return x !== m; })); CF.mes = null; refresh();
     }, 'Remover'); return;
   }
+  if (t.closest('[data-cimport]')) { $('#fileIn').click(); return; }
+  if (t.closest('#sideToggle')) { setSideCollapsed(!document.body.classList.contains('side-collapsed')); return; }
   if (t.closest('#btnMenu')) { document.body.classList.toggle('menu-open'); return; }
   if (t.closest('#menuBack') || (t.closest('.tab-btn') && document.body.classList.contains('menu-open'))) document.body.classList.remove('menu-open');
 });
@@ -3622,6 +3706,13 @@ function renderDados() {
 function concStoreKey() { return 'cbc_conc:' + ((window.CBS && window.CBS.user && window.CBS.user()) || 'local'); }
 function cLsGet() { try { const v = localStorage.getItem(concStoreKey()); if (v) return JSON.parse(v); const old = localStorage.getItem('cbc_conc'); return old ? JSON.parse(old) : null; } catch (e) { return null; } }
 function cLsSet(v) { try { localStorage.setItem(concStoreKey(), JSON.stringify(v)); return true; } catch (e) { showMsg('warn', 'O navegador não conseguiu guardar a conciliação (espaço cheio?). Exporte o resultado em CSV para não perder o trabalho.'); return false; } }
+
+function setSideCollapsed(on) {   // preferência só deste navegador (não vai para a planilha)
+  document.body.classList.toggle('side-collapsed', !!on);
+  const b = $('#sideToggle'); if (b) { b.setAttribute('aria-expanded', String(!on)); b.title = on ? 'Expandir o menu' : 'Recolher o menu'; b.setAttribute('aria-label', b.title); }
+  try { localStorage.setItem('cbc_ui_side', on ? '1' : '0'); } catch (x) { }
+}
+try { if (localStorage.getItem('cbc_ui_side') === '1') setSideCollapsed(true); } catch (x) { }
 function concAfter() { concSave(); renderConc(); }
 document.addEventListener('click', function (e) {
   const el = e.target.closest('[data-cact]'), fl = e.target.closest('[data-cflt]');
