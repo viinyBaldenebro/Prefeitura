@@ -3294,7 +3294,10 @@ const HOWS = { proposta: 'proposta', manual: 'manual', conferido: 'conferido', a
 function howOf(g) { if (g.how) return g.how; if (g.kind === 'conf') return g.auto ? 'auto' : 'conferido'; if (g.kind === 'manual') return 'manual'; return 'proposta'; }
 function stamp(g, how) { g.how = how; g.at = Date.now(); g.by = (window.CBS && window.CBS.user && window.CBS.user()) || ''; return g; }
 function howTip(g) { const when = g.at ? new Date(g.at).toLocaleString('pt-BR') : ''; return 'Forma: ' + ({ proposta: 'aceitou a proposta do motor', manual: 'conciliação manual', conferido: 'marcado como conferido', auto: 'automático (baixa de pendência ou rendimento)' })[howOf(g)] + (g.by ? '\nPor: ' + g.by : '') + (when ? '\nEm: ' + when : ''); }
-function dissolveProps(ids) { const s = new Set(ids); CS.groups = CS.groups.filter(function (g) { return !(g.st === 'prop' && (g.mov.some(function (i) { return s.has(i); }) || g.ofx.some(function (i) { return s.has(i); }))); }); }
+function dissolveProps(ids) {   // remove, NO MESMO array, as propostas que usam estes itens (reatribuir CS.groups perderia o push que vem em seguida)
+  const s = new Set(ids), hit = function (a) { return a.some(function (i) { return s.has(i); }); };
+  for (let q = CS.groups.length - 1; q >= 0; q--) { const g = CS.groups[q]; if (g.st === 'prop' && (hit(g.mov) || hit(g.ofx))) CS.groups.splice(q, 1); }
+}
 
 /* ---------- movimentos que parecem errados ---------- */
 function sameDigits(a, b) { const f = function (n) { return String(Math.abs(n)).split('').sort().join(''); }; return a !== b && String(Math.abs(a)).length === String(Math.abs(b)).length && f(a) === f(b); }
