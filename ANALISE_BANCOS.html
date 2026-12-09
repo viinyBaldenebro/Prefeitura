@@ -3364,6 +3364,27 @@ function stepperHtml(cur, D) {
     return '<button type="button" role="tab" class="stp' + (cur === x.n ? ' on' : '') + (x.done ? ' done' : '') + '" data-cstep="' + x.n + '"' + (x.ok ? '' : ' disabled') + ' aria-selected="' + (cur === x.n) + '"><span class="stp-n">' + (x.done ? ico('check') : x.n) + '</span><span class="stp-t"><b>' + x.t + '</b><small>' + esc(x.s) + '</small></span></button>';
   }).join('') + '</div>';
 }
+function concSaldo() {   // saldo do banco (aplicações + extrato + saldo parado do OFX) × saldo bancário do mapa
+  if (!CS.unit || !CS.month) return null;
+  const U = UN[CS.month] && UN[CS.month][CS.unit] || null, all = RD[CS.month] ? rendFor(CS.unit, CS.month, false) : null;
+  const parado = all && all.ofxSaldo ? all.ofxSaldo : 0, aplic = all ? r2(all.saldo - parado) : 0;
+  const temRend = !!(all && all.files && all.files.length);   // só o saldo parado não completa o saldo do banco
+  const banco = all ? all.saldo : null, sb = U ? U.sb : null;
+  return { U: U, parado: parado, aplic: aplic, temRend: temRend, banco: banco, sb: sb, dif: banco != null && sb != null ? r2(banco - sb) : null, completo: temRend || (!all ? false : isCaixa(CS.unit, CS.ofxInfo) && false) };
+}
+function saldoCardHtml() {
+  const S = concSaldo(); if (!S) return '';
+  const caixa = isCaixa(CS.unit, CS.ofxInfo), bal = CS.ofxInfo && CS.ofxInfo.bal != null ? CS.ofxInfo.bal : null;
+  const row = function (a, b, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="text-col">' + a + '</td><td>' + b + '</td></tr>'; };
+  let h = '<div class="card"><h3>Saldo da conta: banco × mapa</h3><p class="card-desc">Compara o saldo do banco com o “Saldo bancário” do mapa. Na Caixa, o extrato impresso não mostra o dinheiro parado na conta corrente: ele vem do saldo final do OFX.</p><div class="table-scroll"><table style="min-width:520px"><tbody>';
+  h += row('Saldo bancário do mapa de ' + esc(mLabel(CS.month)), S.sb == null ? '<span class="mini-note">mapa do mês não carregado</span>' : fmtBRL(S.sb));
+  h += row('Saldo aplicado e do extrato (rendimentos)', S.temRend ? fmtBRL(S.aplic) : '<span class="mini-note">falta importar o rendimento/extrato do mês</span>');
+  h += row('Saldo parado na conta corrente (OFX)', S.parado ? fmtBRL(S.parado) : caixa ? (bal == null ? '<span class="mini-note">o OFX não traz o saldo final</span>' : '<span class="mini-note">' + fmtBRL(bal) + ' no OFX, mas a data dele não é deste mês: não usado</span>') : '<span class="mini-note">só se usa em conta da Caixa</span>');
+  h += row('Saldo total no banco', S.banco == null ? '—' : fmtBRL(S.banco), 'total-row');
+  if (S.dif != null) h += row('Diferença banco − mapa', '<span class="' + (isZero(S.dif) ? '' : 'neg') + '">' + fmtBRL(S.dif) + '</span> ' + (isZero(S.dif) ? '<span class="sp exec">CONFERE</span>' : (S.temRend ? '<span class="sp cancelar">DIFERENÇA</span>' : '<span class="sp neutral">PARCIAL</span>')));
+  h += '</tbody></table></div>' + (!S.temRend && S.banco != null ? '<p class="mini-note" style="margin:8px 0 0">Falta o rendimento/extrato do mês: o saldo do banco ainda está incompleto, então a diferença não vale.</p>' : '') + '</div>';
+  return h;
+}
 function concState(D) {   // pendência no mapa e situação da conciliação
   const U = CS.unit && UN[CS.month] && UN[CS.month][CS.unit] || null;
   const rest = D ? D.pendM + D.pendO : null; let fecha = null;
@@ -3374,6 +3395,7 @@ function concBadgesHtml(D) {
   const st = concState(D); const inat = CS.unit && inativa(CS.unit, CS.month); const pill = function (c, ic, t) { return '<span class="cpill ' + c + '">' + ico(ic) + t + '</span>'; }; let h = inat ? pill('no', 'warn', 'Conta inativa' + ((STORE.cbc_status[CS.unit] || {}).desde ? ' desde ' + mLabel(STORE.cbc_status[CS.unit].desde) : '')) : '';
   if (st.U) { const u = st.U; h += (u.nTot === 0 && isZero(u.dif)) ? pill('ok', 'check', 'Mapa: sem pendência') : pill('no', 'warn', 'Mapa: com pendência · ' + fmtInt(u.nTot) + ' item(ns)' + (isZero(u.dif) ? '' : ' · diferença ' + fmtBRL(u.dif))); }
   else if (CS.unit) h += pill('wn', 'warn', 'Mapa de ' + mLabel(CS.month) + ' não carregado');
+  { const sd = CS.unit ? concSaldo() : null; if (sd && sd.dif != null && sd.temRend) h += isZero(sd.dif) ? pill('ok', 'check', 'Saldo confere com o mapa' + (sd.parado ? ' (com saldo parado)' : '')) : pill('no', 'warn', 'Saldo com diferença ' + fmtBRL(sd.dif)); }
   if (D) h += st.done ? pill('ok', 'check', 'Conciliada, sem diferença') + ' <button type="button" class="link-btn" data-cact="openDone">' + ico('save') + ' Salvar mapa…</button>'
     : pill(st.rest ? 'wn' : 'no', 'warn', st.rest ? fmtInt(st.rest) + ' lançamento(s) sem conciliar' : 'Fechamento do mapa com diferença');
   return h ? '<div class="ch-badges" aria-label="Situação">' + h + '</div>' : '';
@@ -3548,7 +3570,7 @@ function statusModalHtml(D, S) {
     kpi('k-alert', 'Sem conciliar: banco', fmtInt(D.pendO), money(r2(sum(CS.ofx.filter(function (o) { return !D.doneO.has(o.id); }), function (x) { return x.v; })))) + '</div>' +
     '<div class="table-scroll" style="margin-top:10px"><table style="min-width:520px"><thead><tr><th class="text-col">Como foi conciliado</th><th>Grupos</th><th>Do sistema</th><th>Do banco</th></tr></thead><tbody>' +
     row('Aceitando a proposta do motor', cnt.proposta) + row('Manualmente', cnt.manual) + row('Conferidos como pendência', cnt.conferido) + row('Automáticos (baixa de pendência e rendimento)', cnt.auto) + '</tbody></table></div></div>';
-  h += closureHtml(D);
+  h += saldoCardHtml() + closureHtml(D);
   const rendIds = new Set(); CS.groups.forEach(function (g) { if (g.auto && /^Rendimento/.test(g.rule)) g.mov.forEach(function (i) { rendIds.add(i); }); });
   const rend = CS.mov.filter(function (m) { return m.cat === 'rendimento' || rendIds.has(m.id); });
   if (rend.length) {
@@ -3643,7 +3665,7 @@ function closureHtml(D) {
   h += '<div class="table-scroll"><table style="min-width:520px"><tbody><tr><td class="text-col">Pendências que deveriam constar</td><td>' + C.nE + '</td></tr><tr><td class="text-col">Pendências que constam no mapa</td><td>' + C.nA + '</td></tr>' +
     '<tr><td class="text-col">Efeito no saldo bancário do mapa (faltando − sobrando)</td><td class="' + (isZero(C.net) ? '' : 'neg') + '">' + fmtBRL(C.net) + '</td></tr>' +
     '<tr><td class="text-col">Saldo bancário do mapa</td><td>' + fmtBRL(sb) + '</td></tr>' +
-    (bank != null ? '<tr><td class="text-col">Saldo no banco (extrato de rendimento)</td><td>' + fmtBRL(bank) + '</td></tr><tr><td class="text-col">Diferença banco − mapa</td><td class="' + (isZero(r2(bank - sb)) ? '' : 'neg') + '">' + fmtBRL(r2(bank - sb)) + '</td></tr><tr class="total-row"><td class="text-col">Diferença que o fechamento não explica (deve ser zero)</td><td>' + fmtBRL(r2(bank - sb - C.net)) + '</td></tr>' : '') + '</tbody></table></div></div></div>';
+    (bank != null ? '<tr><td class="text-col">Saldo no banco (extratos + saldo parado do OFX)</td><td>' + fmtBRL(bank) + '</td></tr><tr><td class="text-col">Diferença banco − mapa</td><td class="' + (isZero(r2(bank - sb)) ? '' : 'neg') + '">' + fmtBRL(r2(bank - sb)) + '</td></tr><tr class="total-row"><td class="text-col">Diferença que o fechamento não explica (deve ser zero)</td><td>' + fmtBRL(r2(bank - sb - C.net)) + '</td></tr>' : '') + '</tbody></table></div></div></div>';
   if (C.missing.length) h += '<div class="card flush"><div class="grp-band g-new">Deveria constar e não consta no mapa · ' + C.missing.length + '<span class="sec-sub">pendência que falta no mapa, ou baixa feita sem lançamento nos arquivos desta conta</span></div>' + tb(C.missing) + '</div>';
   if (C.extra.length) h += '<div class="card flush"><div class="grp-band g-alert">Consta no mapa e não deveria · ' + C.extra.length + '<span class="sec-sub">pendência que os arquivos não sustentam, ou que já foi baixada e falta baixar no sistema</span></div>' + tb(C.extra) + '</div>';
   if (!C.missing.length && !C.extra.length) h += '<div class="card empty-card" style="margin-top:-6px">As pendências do mapa batem com o que os arquivos mostram.</div>';
