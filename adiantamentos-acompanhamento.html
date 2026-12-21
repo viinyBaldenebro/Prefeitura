@@ -111,7 +111,7 @@ body.off .ol-main{max-width:none;padding:0}
  <label>Buscar fornecedor / MG / liquidação<input type="text" id="fBusca"></label>
  <label style="flex-direction:row;align-items:center;gap:6px;margin-top:16px"><input type="checkbox" id="fConc"> mostrar concluídos</label>
  <button class="btn sec sm" id="bTodas" style="margin-top:16px">Abrir/fechar todas</button>
- <button class="btn sm" id="bEmailTodas" style="margin-top:16px">✉ E-mail geral (todas as secretarias)</button>
+ <button class="btn sm" id="bEmailTodas" style="margin-top:16px">✉ E-mail geral</button><button class="btn sm" id="bWhatsTodas" style="margin-top:16px;background:#1E7A46">📲 WhatsApp geral</button>
 </div>
 <div id="lista"></div>
 <h2>Fora das secretarias</h2>
@@ -119,15 +119,19 @@ body.off .ol-main{max-width:none;padding:0}
 <div id="fora"></div>
 </div></div>
 <div class="modal" id="modal"><div class="mb">
- <h2 id="mTit" style="margin-top:0;color:var(--azul-esc)">E-mail</h2>
+ <h2 id="mTit" style="margin-top:0;color:var(--azul-esc)">Mensagem</h2>
+ <div class="bar" style="margin:0"><label style="flex-direction:row;gap:6px;align-items:center"><input type="radio" name="canal" id="cEmail" checked> E-mail</label><label style="flex-direction:row;gap:6px;align-items:center"><input type="radio" name="canal" id="cWhats"> WhatsApp (mensagem curta)</label></div>
  <div class="cfg">
   <label>Prazo para regularização<input type="date" id="cPrazo"></label>
-  <label>Assinatura<textarea id="cAss" rows="2" style="min-height:0;width:100%"></textarea></label>
+  <label>Assinatura (e-mail)<textarea id="cAss" rows="2" style="min-height:0;width:100%"></textarea></label>
  </div>
- <label>Para (e-mail do secretário / responsável)<input type="text" id="mPara" placeholder="preencha o e-mail do destinatário"></label>
- <label>Assunto<input type="text" id="mAss"></label>
+ <div id="mAnexo" class="ol-aviso" style="margin:10px 0 0;font-size:13px"></div>
+ <label id="mParaW">Para (e-mail do secretário / responsável)<input type="text" id="mPara" placeholder="preencha o e-mail do destinatário"></label>
+ <label id="mTelW" hidden>Telefone do destinatário com DDD (opcional)<input type="text" id="mTel" placeholder="(18) 99999-9999"></label>
+ <label id="mAssW">Assunto<input type="text" id="mAss"></label>
  <label>Mensagem<textarea id="mCorpo"></textarea></label>
- <div class="bar"><button class="btn" id="mCopiar">📋 Copiar mensagem</button><button class="btn sec" id="mMailto">✉ Abrir no programa de e-mail</button><button class="btn sec" id="mFechar">Fechar</button><span id="mMsg" class="tabs-note"></span></div>
+ <div class="bar"><button class="btn" id="mExcel">⬇ Baixar Excel</button><button class="btn" id="mMailto">✉ Abrir e-mail (baixa a planilha)</button><button class="btn" id="mWhats" style="background:#1E7A46" hidden>📲 Enviar por WhatsApp</button><button class="btn sec" id="mWebW" hidden>WhatsApp Web (baixa a planilha)</button><button class="btn sec" id="mCopiar">📋 Copiar mensagem</button><button class="btn sec" id="mFechar">Fechar</button></div>
+ <div id="mMsg" class="tabs-note"></div>
 </div></div>
 <dialog id="dlg" style="border:1px solid var(--linha);border-radius:12px;padding:18px;max-width:460px;width:92%"><form method="dialog" id="dlgF">
  <h2 id="dTit" style="margin:0 0 8px;color:var(--azul-esc);font-size:17px"></h2><p id="dTxt" style="margin:0 0 8px"></p><div id="dRes" class="tabs-note"></div>
@@ -240,7 +244,6 @@ async function alterar(id,campo,v){
  catch(e){r[campo]=de;r.upd=u0;r.por=p0;render();if(e.status===409){toast(e.message);carregar(true).catch(()=>{})}else{mostrarErro(e);toast('Não foi possível gravar')}}
 }
 window.__alt=alterar;
-function logEmail(){const s=ctx;hist('e-mail',s==='*'?'todas':'',s==='*'?'':s,'cobrança','','').catch(()=>{})}
 function estado(t,ok){const e=$('estado');e.textContent=t;e.className=ok?'ok':''}
 
 /* ---------- CSV (cópia / importação) ---------- */
@@ -276,7 +279,7 @@ async function entrar(){
   const u=await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+TOKEN}})).json();
   SESSAO={u:u.email,nome:u.name,ativo:Date.now()};
   $('login').hidden=true;document.body.classList.remove('off');$('app').hidden=false;$('quem').textContent='Conectado como '+(u.name||'')+' · '+u.email;
-  try{await carregar()}catch(e){$('carregando').hidden=true;mostrarErro(e)}
+  carregarXlsx().catch(()=>{});try{await carregar()}catch(e){$('carregando').hidden=true;mostrarErro(e)}
  }catch(e){erroLogin(e)}
 }
 $('bEntrar').onclick=entrar;
@@ -295,10 +298,10 @@ function filtros(){
  $('fSt').innerHTML='<option value="">Pendentes na secretaria (Gerado, Providência, Análise)</option><option value="*">Todos os status</option>'+ST.map(s=>`<option ${s===b?'selected':''}>${s}</option>`).join('');
  $('fSt').value=b||'';
 }
-function linha(r){return `<tr class="${r.status==='GERADO'?'g':''}"><td>${fd(r.data)}</td><td class="n">${idade(r)}</td><td>${esc(r.forn)}</td><td>${r.mg}</td><td>${r.liq}</td><td>${r.emp}</td><td class="n">${brl(r.valor)}</td>
+function linha(r){return `<tr class="${r.status==='GERADO'?'g':''}"><td>${pend(r)?`<input type="checkbox" ${desmarc.has(r.id)?'':'checked'} onchange="__sel('${r.id}',this.checked)" title="Incluir no envio">`:''}</td><td>${fd(r.data)}</td><td class="n">${idade(r)}</td><td>${esc(r.forn)}</td><td>${r.mg}</td><td>${r.liq}</td><td>${r.emp}</td><td class="n">${brl(r.valor)}</td>
 <td><select onchange="__alt('${r.id}','status',this.value)">${ST.map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select></td><td>${chipResp(r.status)}</td>
 <td><input type="text" title="${esc(r.upd?'Atualizado por '+r.por+' em '+fdt(r.upd):'')}" value="${esc(r.obs)}" onchange="__alt('${r.id}','obs',this.value)" placeholder="observação"></td></tr>`}
-const THEAD='<thead><tr><th>Data</th><th class="n">Idade</th><th>Fornecedor</th><th>MG Adiant.</th><th>Liquidação</th><th>Empenho</th><th class="n">Valor (R$)</th><th>Status</th><th>Com quem</th><th>Observação</th></tr></thead>';
+const THEAD=(s)=>'<thead><tr><th>'+(s!=null?`<input type="checkbox" ${selSec(s).every(r=>!desmarc.has(r.id))?'checked':''} onchange="__todos(\'${esc(s)}\',this.checked)" title="Marcar/desmarcar todos">`:'')+'</th><th>Data</th><th class="n">Idade</th><th>Fornecedor</th><th>MG Adiant.</th><th>Liquidação</th><th>Empenho</th><th class="n">Valor (R$)</th><th>Status</th><th>Com quem</th><th>Observação</th></tr></thead>';
 let abertas=null;
 function render(){
  filtros();
@@ -325,19 +328,51 @@ function render(){
  const ord2=Object.keys(g2).sort((a,b)=>cmpAnt(g2[a].slice().sort(cmpAnt)[0],g2[b].slice().sort(cmpAnt)[0]));
  $('lista').innerHTML=ord2.map(s=>{const g=g2[s].sort(cmp);const gp=g.filter(pend);
   const ab=abertas===null?true:abertas.has(s);
-  return `<details class="sec" data-s="${esc(s)}" ${ab?'open':''}><summary><span>${esc(s)}</span><small>${g.length} registro(s) · R$ ${brl(g.reduce((a,r)=>a+r.valor,0))} · ${g.filter(r=>r.status==='GERADO').length} gerado(s)</small><span class="sp"></span><button class="btn sm" onclick="event.preventDefault();__email('${esc(s)}')">✉ Gerar e-mail de cobrança</button></summary><div class="tw"><table class="ol">${THEAD}<tbody>${g.map(linha).join('')}</tbody></table></div></details>`}).join('')||'<div class="ol-aviso">Nenhum registro com esses filtros.</div>';
+  return `<details class="sec" data-s="${esc(s)}" ${ab?'open':''}><summary><span>${esc(s)}</span><small>${g.length} registro(s) · R$ ${brl(g.reduce((a,r)=>a+r.valor,0))} · ${g.filter(r=>r.status==='GERADO').length} gerado(s)</small><span class="sp"></span><span class="ol-chip">${selSec(s).filter(r=>!desmarc.has(r.id)).length} de ${selSec(s).length} selecionados</span><button class="btn sm" onclick="event.preventDefault();__email('${esc(s)}','email')">✉ E-mail</button><button class="btn sm" style="background:#1E7A46" onclick="event.preventDefault();__email('${esc(s)}','whats')">📲 WhatsApp</button><button class="btn sec sm" onclick="event.preventDefault();__xls('${esc(s)}')">⬇ Excel</button></summary><div class="tw"><table class="ol">${THEAD(s)}<tbody>${g.map(linha).join('')}</tbody></table></div></details>`}).join('')||'<div class="ol-aviso">Nenhum registro com esses filtros.</div>';
  document.querySelectorAll('details.sec').forEach(d=>d.ontoggle=()=>{abertas=new Set([...document.querySelectorAll('details.sec[open]')].map(x=>x.dataset.s))});
  // fora
  const F=rows.filter(r=>r.status==='PARECER'||r.status==='CONCLUIR').sort((a,b)=>a.status.localeCompare(b.status)||cmpAnt(a,b));
- $('fora').innerHTML=`<div class="tw"><table class="ol">${THEAD}<tbody>${F.map(r=>linha(r).replace('<td>'+fd(r.data)+'</td>','<td>'+fd(r.data)+' <small style="color:var(--suave)">('+esc(r.sec)+')</small></td>')).join('')}</tbody></table></div>`;
+ $('fora').innerHTML=`<div class="tw"><table class="ol">${THEAD(null)}<tbody>${F.map(r=>linha(r).replace('<td>'+fd(r.data)+'</td>','<td>'+fd(r.data)+' <small style="color:var(--suave)">('+esc(r.sec)+')</small></td>')).join('')}</tbody></table></div>`;
 }
 window.__ir=s=>{$('fSec').value=s;abertas=null;render();document.querySelector('#lista').scrollIntoView({behavior:'smooth'})};
 ['fSec','fSt','fOrd','fConc'].forEach(i=>$(i).onchange=()=>{abertas=null;render()});
 $('fBusca').oninput=()=>render();
 $('bTodas').onclick=()=>{const ds=[...document.querySelectorAll('details.sec')];const abrir=ds.some(d=>!d.open);ds.forEach(d=>d.open=abrir);abertas=abrir?new Set(ds.map(d=>d.dataset.s)):new Set()};
 
-/* ---------- e-mail ---------- */
-let ctx=null;
+/* ---------- seleção ---------- */
+const desmarc=new Set();
+const selSec=s=>rows.filter(r=>pend(r)&&(s==='*'||r.sec===s));
+const marcados=s=>selSec(s).filter(r=>!desmarc.has(r.id));
+window.__sel=(id,v)=>{v?desmarc.delete(id):desmarc.add(id);render()};
+window.__todos=(s,v)=>{selSec(s).forEach(r=>v?desmarc.delete(r.id):desmarc.add(r.id));render()};
+
+/* ---------- Excel ---------- */
+let XLSXP=null;
+function carregarXlsx(){return XLSXP??=new Promise((ok,er)=>{if(window.XLSX)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{XLSXP=null;er(new Error('Não foi possível carregar o gerador de Excel (verifique a conexão).'))};document.head.appendChild(s)})}
+const XMIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function nomeArq(s){const d=hoje.toLocaleDateString('pt-BR').replace(/\//g,'-');return 'Adiantamentos_'+(s==='*'?'Todas_as_secretarias':s.replace(/[^\p{L}\p{N}]+/gu,'_'))+'_'+d+'.xlsx'}
+async function gerarXlsx(s){
+ await carregarXlsx();
+ const it=marcados(s).sort(s==='*'?((a,b)=>a.sec.localeCompare(b.sec,'pt')||cmpPrio(a,b)):cmpPrio);
+ const cab=(s==='*'?['Secretaria']:[]).concat(['Ordem','Data','Dias','Fornecedor','MG Adiant.','Liquidação','Empenho','Valor (R$)','Status','Situação / o que falta','Observação']);
+ const aoa=[['Prefeitura da Estância Turística de Olímpia — Adiantamentos pendentes de prestação de contas'],
+  [(s==='*'?'Todas as secretarias':'Secretaria: '+s)+' · posição em '+hoje.toLocaleDateString('pt-BR')],[],cab];
+ it.forEach((r,i)=>{const n=dias(r.data);aoa.push((s==='*'?[r.sec]:[]).concat([i+1,r.data?fd(r.data):'',n==null?'':n,r.forn,r.mg,r.liq,r.emp,r.valor,r.status,DESC[r.status]||'',r.obs]))});
+ const col=cab.indexOf('Valor (R$)');
+ aoa.push(cab.map((_,k)=>k===0?'TOTAL ('+it.length+')':k===col?it.reduce((a,r)=>a+r.valor,0):''));
+ const ws=XLSX.utils.aoa_to_sheet(aoa);
+ for(let r=4;r<aoa.length;r++){const c=ws[XLSX.utils.encode_cell({r,c:col})];if(c)c.z='#,##0.00'}
+ ws['!cols']=cab.map(h=>({wch:{'Secretaria':14,'Ordem':7,'Data':11,'Dias':6,'Fornecedor':38,'MG Adiant.':11,'Liquidação':11,'Empenho':9,'Valor (R$)':13,'Status':14,'Situação / o que falta':62,'Observação':30}[h]||12}));
+ ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:3,c:0},e:{r:aoa.length-2,c:cab.length-1}})};
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Relação');
+ const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});
+ return new File([buf],nomeArq(s),{type:XMIME});
+}
+function baixarArq(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+window.__xls=async s=>{if(!marcados(s).length)return toast('Nenhum adiantamento selecionado');try{const f=await gerarXlsx(s);baixarArq(f);hist('excel',s==='*'?'todas':'',s==='*'?'':s,'arquivo '+f.name,'',marcados(s).length+' itens').catch(()=>{})}catch(e){mostrarErro(e)}};
+
+/* ---------- mensagens (e-mail / WhatsApp) ---------- */
+let ctx=null,canal='email';
 function textoSec(itens){
  let t='';
  ['GERADO','PROVIDÊNCIA','ANÁLISE'].forEach(s=>{const g=itens.filter(r=>r.status===s).sort(cmpAnt);if(!g.length)return;
@@ -348,19 +383,27 @@ function textoSec(itens){
 function montar(){
  const mudou=cfg.prazo!==$('cPrazo').value||cfg.ass!==$('cAss').value;cfg.prazo=$('cPrazo').value;cfg.ass=$('cAss').value;if(mudou)salvarCfg();
  const prazo=cfg.prazo?fd(cfg.prazo):'[informar prazo]';
+ const it=marcados(ctx),tot=brl(it.reduce((a,r)=>a+r.valor,0)),nG=it.filter(r=>r.status==='GERADO').length,arq=nomeArq(ctx);
+ const nS=new Set(it.map(r=>r.sec)).size;
+ $('mAnexo').textContent='📎 Anexo a juntar: '+arq+' ('+it.length+' adiantamento(s))';
+ if(canal==='whats'){
+  $('mCorpo').value=(ctx==='*'
+   ?`*Tesouraria – Prefeitura de Olímpia*\nPrezados Secretários: constam *${it.length} adiantamentos pendentes* de prestação de contas em ${nS} secretaria(s) (R$ ${tot})${nG?`, sendo *${nG} já pagos sem prestação de contas* (prioridade)`:''}.\n`
+   :`*Tesouraria – Prefeitura de Olímpia*\nPrezado(a) Secretário(a) de ${ctx}: constam *${it.length} adiantamento(s) pendente(s)* de prestação de contas (R$ ${tot})${nG?`, sendo *${nG} já pago(s) sem prestação de contas* (prioridade)`:''}.\n`)+
+   `📎 Segue a relação em planilha Excel.\nPrazo para regularizar: *${prazo}*, começando pelos mais antigos. Obrigado!`;
+  return}
  let ass,corpo;
+ const anexo=`Segue em anexo a planilha ${arq} com a relação completa dos adiantamentos pendentes.\n\n`;
  if(ctx==='*'){
-  const P=rows.filter(pend);const gs={};P.forEach(r=>(gs[r.sec]??=[]).push(r));
+  const gs={};it.forEach(r=>(gs[r.sec]??=[]).push(r));
   ass='Cobrança de prestação de contas de adiantamentos — todas as secretarias';
-  corpo='Prezados Secretários,\n\nSegue a relação de adiantamentos (viagens/diárias e pequenas despesas) pendentes de regularização em cada secretaria. Solicitamos a regularização até '+prazo+', começando pelos mais antigos e pelos já pagos sem prestação de contas (GERADO).\n\n';
+  corpo='Prezados Secretários,\n\nSegue a relação de adiantamentos (viagens/diárias e pequenas despesas) pendentes de regularização em cada secretaria. Solicitamos a regularização até '+prazo+', começando pelos mais antigos e pelos já pagos sem prestação de contas (GERADO).\n\n'+anexo;
   Object.keys(gs).sort((a,b)=>cmpAnt(gs[a].slice().sort(cmpAnt)[0],gs[b].slice().sort(cmpAnt)[0])).forEach(s=>{corpo+=`=== ${s.toUpperCase()} ===\n`+textoSec(gs[s])});
  } else {
-  const it=rows.filter(r=>r.sec===ctx&&pend(r));
   ass=`Cobrança de prestação de contas de adiantamentos — ${ctx} (${it.length} pendência${it.length>1?'s':''})`;
-  const nG=it.filter(r=>r.status==='GERADO').length;
-  corpo=`Prezado(a) Secretário(a) de ${ctx},\n\nIdentificamos que constam em aberto, na sua secretaria, ${it.length} adiantamento(s) no valor total de R$ ${brl(it.reduce((a,r)=>a+r.valor,0))}, sem conclusão da prestação de contas.`+
+  corpo=`Prezado(a) Secretário(a) de ${ctx},\n\nIdentificamos que constam em aberto, na sua secretaria, ${it.length} adiantamento(s) no valor total de R$ ${tot}, sem conclusão da prestação de contas.`+
   (nG?` Destes, ${nG} já foram pagos e aguardam a prestação de contas, o que os torna prioridade máxima.`:'')+
-  `\n\nSolicitamos a regularização até ${prazo}, começando pelos mais antigos:\n\n`+textoSec(it)+
+  `\n\n${anexo}Solicitamos a regularização até ${prazo}, começando pelos mais antigos:\n\n`+textoSec(it)+
   'Orientações:\n'+
   (it.some(r=>r.status==='GERADO')?'- GERADO: o requisitante deve apresentar a prestação de contas (comprovantes) no processo.\n':'')+
   (it.some(r=>r.status==='PROVIDÊNCIA')?'- PROVIDÊNCIA: o requisitante deve corrigir as inconsistências apontadas pela Controladoria e reencaminhar o processo.\n':'')+
@@ -369,16 +412,29 @@ function montar(){
  }
  $('mAss').value=ass;$('mCorpo').value=corpo+'\nAtenciosamente,\n'+cfg.ass;
 }
-window.__email=s=>{ctx=s;$('mTit').textContent=s==='*'?'E-mail geral':'E-mail de cobrança — '+s;$('cPrazo').value=cfg.prazo;$('cAss').value=cfg.ass;$('mMsg').textContent='';montar();$('modal').classList.add('on')};
-$('bEmailTodas').onclick=()=>__email('*');
+function ajustarCanal(){const w=canal==='whats';$('mAssW').hidden=w;$('mParaW').hidden=w;$('mTelW').hidden=!w;$('mMailto').hidden=w;$('mWhats').hidden=!w;$('mWebW').hidden=!w;
+ $('mTit').textContent=(w?'WhatsApp':'E-mail')+' — '+(ctx==='*'?'todas as secretarias':ctx);$('cEmail').checked=!w;$('cWhats').checked=w}
+window.__email=(s,c)=>{if(!marcados(s).length){toast('Nenhum adiantamento selecionado');return}ctx=s;canal=c||'email';$('cPrazo').value=cfg.prazo;$('cAss').value=cfg.ass;$('mMsg').textContent='';ajustarCanal();montar();$('modal').classList.add('on')};
+$('bEmailTodas').onclick=()=>__email('*','email');
+$('bWhatsTodas').onclick=()=>__email('*','whats');
+$('cEmail').onchange=()=>{canal='email';ajustarCanal();montar()};$('cWhats').onchange=()=>{canal='whats';ajustarCanal();montar()};
 $('cPrazo').onchange=montar;$('cAss').onchange=montar;
 $('mFechar').onclick=()=>$('modal').classList.remove('on');
 $('modal').onclick=e=>{if(e.target.id==='modal')$('modal').classList.remove('on')};
-$('mCopiar').onclick=async()=>{logEmail();const t='Assunto: '+$('mAss').value+'\n\n'+$('mCorpo').value;try{await navigator.clipboard.writeText(t)}catch(e){$('mCorpo').select();document.execCommand('copy')}$('mMsg').textContent='Copiado!'};
-$('mMailto').onclick=()=>{logEmail();const u='mailto:'+encodeURIComponent($('mPara').value)+'?subject='+encodeURIComponent($('mAss').value)+'&body='+encodeURIComponent($('mCorpo').value);if(u.length>1900)$('mMsg').textContent='Mensagem longa: se o e-mail abrir cortado, use "Copiar mensagem".';location.href=u};
-
-
-
+function logEnvio(acao){hist(acao,ctx==='*'?'todas':'',ctx==='*'?'':ctx,canal,'',marcados(ctx).length+' itens').catch(()=>{})}
+$('mExcel').onclick=async()=>{try{const f=await gerarXlsx(ctx);baixarArq(f);logEnvio('excel');$('mMsg').textContent='Planilha baixada: '+f.name}catch(e){mostrarErro(e)}};
+$('mCopiar').onclick=async()=>{logEnvio('copiou mensagem');const t=canal==='whats'?$('mCorpo').value:'Assunto: '+$('mAss').value+'\n\n'+$('mCorpo').value;try{await navigator.clipboard.writeText(t)}catch(e){$('mCorpo').select();document.execCommand('copy')}$('mMsg').textContent='Copiado!'};
+$('mMailto').onclick=async()=>{logEnvio('e-mail');try{baixarArq(await gerarXlsx(ctx))}catch(e){mostrarErro(e)}
+ const u='mailto:'+encodeURIComponent($('mPara').value)+'?subject='+encodeURIComponent($('mAss').value)+'&body='+encodeURIComponent($('mCorpo').value);
+ $('mMsg').textContent='A planilha foi baixada: anexe-a ao e-mail.'+(u.length>1900?' Mensagem longa: se abrir cortada, use "Copiar mensagem".':'');location.href=u};
+const telDe=()=>{let d=$('mTel').value.replace(/\D/g,'');if(d&&d.length<=11)d='55'+d;return d};
+$('mWhats').onclick=async()=>{ // celular/Windows com compartilhamento: envia planilha + texto
+ try{const f=await gerarXlsx(ctx),t=$('mCorpo').value;
+  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],text:t});logEnvio('whatsapp (compartilhou)');return}catch(e){if(e.name==='AbortError')return}}
+  baixarArq(f);logEnvio('whatsapp (texto)');window.open('https://wa.me/'+telDe()+'?text='+encodeURIComponent(t),'_blank');
+  $('mMsg').textContent='Planilha baixada: anexe-a na conversa do WhatsApp (clipe → Documento).'}catch(e){mostrarErro(e)}};
+$('mWebW').onclick=()=>{ // sempre texto + download, para WhatsApp Web/Desktop
+ gerarXlsx(ctx).then(f=>{baixarArq(f);logEnvio('whatsapp (texto)');window.open('https://wa.me/'+telDe()+'?text='+encodeURIComponent($('mCorpo').value),'_blank');$('mMsg').textContent='Planilha baixada: anexe-a na conversa (clipe → Documento).'}).catch(mostrarErro)};
 })();
 </script></main>
 <footer class="ol-foot">Prefeitura da Estância Turística de Olímpia · Adiantamentos Pendentes de Prestação de Contas · Emitido em 21/12/2026 · www.olimpia.sp.gov.br</footer>
