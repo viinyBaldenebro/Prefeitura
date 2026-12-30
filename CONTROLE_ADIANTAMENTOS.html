@@ -171,7 +171,7 @@ const TELAS=[
  ['usuarios','👥','Usuários e permissões','Administração'],
  ['historico','🕓','Histórico','Administração'],
  ['importar','📥','Importar dados','Administração']];
-const FUNCOES=[['cadastrar','Cadastrar adiantamento'],['editar','Editar adiantamento'],['excluir','Excluir (somente antes de pagar) e excluir devolução disponível'],['pagar','Confirmar pagamento'],['devolver','Registrar devolução'],['prestar','Prestar contas'],['status','Alterar status'],['transferir','Concluir / cancelar transferência'],['observar','Adicionar observações'],['cobrar','Enviar e-mail / WhatsApp'],['exportar','Exportar Excel / PDF'],['cadastros','Editar contas e secretarias'],['usuarios','Gerenciar usuários e permissões'],['importar','Importar dados']];
+const FUNCOES=[['cadastrar','Cadastrar adiantamento'],['editar','Editar adiantamento'],['excluir','Excluir adiantamento ainda não pago e devolução disponível'],['excluirAd','Excluir adiantamento em qualquer status (com motivo)'],['pagar','Confirmar pagamento'],['devolver','Registrar devolução'],['prestar','Prestar contas'],['status','Alterar status'],['transferir','Concluir / cancelar transferência'],['observar','Adicionar observações'],['cobrar','Enviar e-mail / WhatsApp'],['exportar','Exportar Excel / PDF'],['cadastros','Editar contas e secretarias'],['usuarios','Gerenciar usuários e permissões'],['importar','Importar dados']];
 
 let DB=vazioDB(), EU=null, TELA='dashboard';
 const UI={ano:'',sel:new Set(),f:{}};
@@ -417,8 +417,29 @@ async function formDevolucao(dv){
    if(!await gravar([{tab:'Devolucoes',antes:dv||null,novo:n}],[evento(novo?'registrou devolução':'editou devolução',n.ID,`Devolução ${fd(data)} · conta ${nomeConta(c)}`,'Valor',dv?.Valor??'',v)]))return false;
    toast('Devolução salva.');return true}});
 }
+/* exclusão em qualquer status: exige permissão própria e motivo; libera devoluções e cancela transferências pendentes */
+async function excluirAdiantamento(id){
+ const a=adiant(id);if(!a||a.Excluido==='S'||!pode('excluirAd'))return;
+ const devs=devsDe(id),transf=transfsDe(id);
+ await modal({titulo:'Excluir adiantamento',ok:'Excluir',perigo:true,
+  html:`<p><b>${esc(refA(a))}</b><br>R$ ${brl(a.Valor)} · status ${esc(a.Status)}</p>
+  ${devs.length?`<div class="ol-aviso at">${devs.length} devolução(ões) vinculada(s), R$ ${brl(soma(devs,d=>d.Valor))}, voltam a ficar disponíveis.${transf.some(t=>t.Situacao==='Pendente')?' A transferência pendente será cancelada.':''}${transf.some(t=>t.Situacao==='Feita')?' O que já foi transferido fica disponível na conta de destino.':''}</div>`:''}
+  <p>O registro sai das telas e fica marcado como excluído na planilha.</p>
+  <label>Motivo da exclusão *<textarea id="xMot" rows="3"></textarea></label>`,
+  aoOk:async(d,erro)=>{const motivo=d.querySelector('#xMot').value.trim();if(!motivo)return erro('Informe o motivo.');
+   const ms=[{tab:'Adiantamentos',antes:a,novo:carimbo({...a,Excluido:'S'})}];
+   const ev=[evento('excluiu',a.ID,refA(a),'Motivo',a.Status,motivo)];
+   for(const x of devs){const t=transf.find(t=>t.DevolucaoID===x.ID&&t.Situacao==='Feita');
+    ms.push({tab:'Devolucoes',antes:x,novo:carimbo({...x,AdiantamentoID:'',Situacao:'Disponível',DataBaixa:'',ContaID:t?t.ContaDestino:x.ContaID})});
+    ev.push(evento('liberou devolução',x.ID,refA(a),t?'ContaID':'Situacao',t?x.ContaID:x.Situacao,t?t.ContaDestino:'Disponível'))}
+   for(const t of transf.filter(t=>t.Situacao==='Pendente'))ms.push({tab:'Transferencias',antes:t,novo:carimbo({...t,Situacao:'Cancelada'})});
+   if(!await gravar(ms,ev))return false;
+   UI.sel.delete(id);toast('Adiantamento excluído.');return true}});
+}
 async function excluir(tab,id){
- const o=DB[tab].find(x=>x.ID===id);if(!o||!pode('excluir'))return;
+ const o=DB[tab].find(x=>x.ID===id);if(!o)return;
+ if(tab==='Adiantamentos'&&pode('excluirAd'))return excluirAdiantamento(id);
+ if(!pode('excluir'))return;
  if(tab==='Adiantamentos'&&o.Status!=='Pagamento'&&!(o.Cartao==='S'&&o.Status==='Gerado'&&o.OrigemStatus==='Cadastro no painel'))return toast('Só é possível excluir antes do pagamento.',true);
  if(tab==='Devolucoes'&&(o.AdiantamentoID||o.Situacao!=='Disponível'))return toast('Devolução já baixada não pode ser excluída.',true);
  const ref=tab==='Adiantamentos'?refA(o):`Devolução ${fd(o.Data)} · R$ ${brl(o.Valor)}`;
@@ -445,7 +466,7 @@ function acoesA(a){
  if(a.Status!=='Concluído')h+=bt('conta',a.ID,'🏦','Consultar conta de devolução');
  if(a.Status!=='Concluído'&&pode('editar'))h+=bt('editar',a.ID,'✏️','Editar');
  h+=bt('detalhe',a.ID,'ℹ️','Detalhes e histórico');
- if(a.Status==='Pagamento'&&pode('excluir'))h+=bt('exclA',a.ID,'🗑️','Excluir');
+ if(pode('excluirAd')||(a.Status==='Pagamento'&&pode('excluir')))h+=bt('exclA',a.ID,'🗑️','Excluir');
  return`<div class="ics">${h}</div>`;
 }
 function celStatus(a){
